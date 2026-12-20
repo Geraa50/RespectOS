@@ -4,12 +4,14 @@
 #include "shell/input.h"
 #include "graphics/console.h"
 #include "heap.h"
+#include "runtime/package.h"
 
-static _Alignas(16) uint8_t stacks[2][2048];
+static _Alignas(16) uint8_t counter_stack[2048], terminal_stack[16384];
 static void *frames[2];
 static volatile uint32_t counts[2], switches;
 static const struct early_console *console;
 static int lcd;
+static int showing_frame;
 static volatile unsigned head, tail;
 static volatile enum action events[8];
 static heap_cell arena[256];
@@ -50,7 +52,7 @@ static void info(unsigned page)
         } else output("\r\nCPU Hz: n/a\r\nUptime s: n/a");
         output("\r\nActive cores: 1 | USB Serial/JTAG");
         output("\r\nWi-Fi: off | Battery: n/a");
-        output("\r\nFS: n/a | WASM: n/a");
+        output("\r\nFS: n/a | WASM: Wasm3 RAM");
         output("\r\ninfo 2: tasks  info 3: heap");
     } else if (page == 2) {
         uint32_t a = counts[0], b = counts[1], ticks = switches;
@@ -59,7 +61,8 @@ static void info(unsigned page)
         metric("\r\nSwitches: ", ticks);
         metric("\r\nA counter: ", a);
         metric("\r\nB terminal: ", b);
-        metric("\r\nStack bytes each: ", sizeof stacks[0]);
+        metric("\r\nStack A: ", sizeof counter_stack);
+        metric(" B: ", sizeof terminal_stack);
     } else {
         struct space space = heap_space(&pool);
         output("Heap bytes  [3/3]");
@@ -86,6 +89,21 @@ static void poll_buttons(void)
     }
 }
 
+static void package(const char *cmd, const char *args)
+{
+    struct frame_result f;
+    int status = package_command(cmd, args, &f);
+    if (status != 2) { output(status ? "OK" : "ERR package"); return; }
+    metric("WASM present: ", f.count);
+    metric(" RGB565: ", f.color);
+    if (lcd) {
+        static const uint8_t blank[1][SCREEN_W / 8];
+        for (unsigned y = 0; y < SCREEN_H; ++y)
+            console->rows(y, 1, blank, (struct ink){f.color, f.color});
+        showing_frame = 1;
+    }
+}
+
 static void shutdown(int reboot)
 {
     output(reboot ? "Rebooting. RAM session ends.\r\n" : "Halted. Press hardware reset.\r\n");
@@ -105,21 +123,25 @@ static void second(void)
     term.color = screen_color;
     term.info = info;
     term.shutdown = shutdown;
+    term.package = package;
+    vm_init();
     for (;;) {
         ++counts[1];
         if (samples == 2) {
             unsigned menu = input.menu, ru = input.russian;
             if (tail != head) {
+                showing_frame = 0;
                 enum action event = events[tail % 8];
                 ++tail;
                 input_action(&input, event);
             } else {
                 int c = console->read_byte();
                 if (c < 0) {
-                    if (redraw) screen_flush(term.line, term.length);
+                    if (redraw && !showing_frame) screen_flush(term.line, term.length);
                     redraw = 0;
                     continue;
                 }
+                if (c != '\n' || !term.cr) showing_frame = 0;
                 input_byte(&input, &term, c);
             }
             if (lcd && (menu != input.menu || ru != input.russian))
@@ -168,7 +190,7 @@ void kernel_main(const struct early_console *early)
     console->entered();
     if (!heap_init(&pool, arena, sizeof arena / sizeof arena[0]) || !heap_probe(console, &pool)) return;
     if (console->splash) lcd = console->splash();
-    frames[0] = cpu_context(stacks[0], sizeof stacks[0], first);
-    frames[1] = cpu_context(stacks[1], sizeof stacks[1], second);
+    frames[0] = cpu_context(counter_stack, sizeof counter_stack, first);
+    frames[1] = cpu_context(terminal_stack, sizeof terminal_stack, second);
     cpu_start(frames[0]);
 }

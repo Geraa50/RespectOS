@@ -2,6 +2,11 @@
 #include <stdlib.h>
 #include "hal/context.h"
 #include "hal/early.h"
+#include "runtime/package.h"
+
+void vm_init(void) {}
+int package_command(const char *cmd, const char *args, struct frame_result *f)
+{ (void)cmd; (void)args; (void)f; abort(); }
 
 extern void kernel_main(const struct early_console *early);
 

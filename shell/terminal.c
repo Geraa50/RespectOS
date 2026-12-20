@@ -81,6 +81,8 @@ static void execute(struct terminal *t)
     }
     else if (slash && equal(cmd, "ps") && !*spaces(args)) t->info(2);
     else if (slash && equal(cmd, "mem") && !*spaces(args)) t->info(3);
+    else if (slash && t->package && (equal(cmd, "begin") || equal(cmd, "chunk") ||
+             equal(cmd, "install") || equal(cmd, "run"))) t->package(cmd, args);
     else if (slash) t->write("ERR command");
     else if (*cmd) t->write("Offline: server unavailable");
 }

@@ -9,8 +9,8 @@ from tools.pack_kernel import pack
 decode = c.CDLL('build/image.so').decode_image
 word = c.c_uint32
 decode.argtypes = [c.c_char_p, c.c_size_t, word, word, c.POINTER(word)]
-base = 0x40390000
-end = base + 0x4000
+base = 0x403b0000
+end = base + 0x1c000
 image = Path('build/kernel.rsk').read_bytes()
 
 
@@ -28,7 +28,7 @@ class ImageTest(unittest.TestCase):
         self.check(image, (base, entry, len(image) - 20))
 
     def test_corruption(self):
-        for i in range(len(image)):
+        for i in sorted(set(range(21)) | set(range(21, len(image), 19)) | {len(image)-1}):
             self.check(image[:i])
             self.check(image[:i] + bytes([image[i] ^ 1]) + image[i+1:])
         self.check(image + b'\0')

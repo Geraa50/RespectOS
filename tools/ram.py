@@ -41,10 +41,10 @@ def shell_test(stream):
     stream.timeout = 2
     info = (rb'RespectOS dev  \[1/3\]\r\nStickS3 / ESP32-S3\r\nCPU Hz: [1-9]\d*'
             rb'\r\nUptime s: (\d+)\r\nActive cores: 1 \| USB Serial/JTAG'
-            rb'\r\nWi-Fi: off \| Battery: n/a\r\nFS: n/a \| WASM: n/a'
+            rb'\r\nWi-Fi: off \| Battery: n/a\r\nFS: n/a \| WASM: Wasm3 RAM'
             rb'\r\ninfo 2: tasks  info 3: heap')
     tasks = (rb'Tasks  \[2/3\]\r\nTasks: 2\r\nSwitches: (\d+)\r\nA counter: (\d+)'
-             rb'\r\nB terminal: (\d+)\r\nStack bytes each: 2048')
+             rb'\r\nB terminal: (\d+)\r\nStack A: 2048 B: 16384')
     heap = (rb'Heap bytes  \[3/3\]\r\nArena: 4096\r\nFree: 4080\r\nLargest: 4080'
             rb'\r\nProbe owner 1 peak: 2048\r\nProbe owner 1 live: 0\r\nPSRAM: not initialized')
     first = request('/info', info)

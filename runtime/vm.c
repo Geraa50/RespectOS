@@ -1,13 +1,15 @@
 #include "vm.h"
 #include "wasm3.h"
+#include "m3_env.h"
+
+static unsigned pending_color;
 
 static m3ApiRawFunction(clear)
 {
     m3ApiReturnType(int32_t)
     m3ApiGetArg(uint32_t, color)
-    struct frame_result *f = m3_GetUserData(runtime);
     if (color > 65535) m3ApiReturn(-1);
-    f->color = color;
+    pending_color = color;
     m3ApiReturn(0);
 }
 
@@ -15,6 +17,7 @@ static m3ApiRawFunction(present)
 {
     m3ApiReturnType(int32_t)
     struct frame_result *f = m3_GetUserData(runtime);
+    f->color = pending_color;
     ++f->count;
     m3ApiReturn(0);
 }
@@ -32,6 +35,7 @@ const char *vm_run(const uint8_t *code, unsigned length, unsigned value,
                    struct frame_result *frames)
 {
     *frames = (struct frame_result){0};
+    pending_color = 0;
     IM3Environment env = m3_NewEnvironment();
     if (!env) return "environment";
     IM3Runtime rt = m3_NewRuntime(env, 2048, frames);
@@ -43,6 +47,11 @@ const char *vm_run(const uint8_t *code, unsigned length, unsigned value,
     TRY(m3_SetResourceLimit(rt, c_m3Limit_MemoryBytes, 65536));
     TRY(m3_SetResourceLimit(rt, c_m3Limit_GasUnits, 10000000));
     TRY(m3_ParseModule(env, &mod, code, length));
+    if (mod->numFuncImports != 2 || mod->startFunction >= 0) {
+        m3_FreeModule(mod);
+        error = "imports/start";
+        goto done;
+    }
     TRY(m3_LoadModule(rt, mod));
     TRY(m3_LinkRawFunction(mod, "respect", "os_clear", "i(i)", clear));
     TRY(m3_LinkRawFunction(mod, "respect", "os_present", "i()", present));

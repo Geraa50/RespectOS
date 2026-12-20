@@ -52,7 +52,7 @@ void boot_main(void)
     struct image img;
     early_puts("RespectOS: stage2 v1\r\n");
     size_t length = (uintptr_t)image_end - (uintptr_t)image_start;
-    if (!decode_image(image_start, length, 0x40390000, 0x40394000, &img)) {
+    if (!decode_image(image_start, length, 0x403b0000, 0x403cc000, &img)) {
         early_puts("RSK1 rejected\r\n");
         return;
     }

@@ -14,8 +14,8 @@ test-heap: | build
 	build/test-heap
 
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h hal/display.h
-build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h $(KERNEL) | build
-	$(LINK) -DKERNEL -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
+build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
+	$(LINK) -DKERNEL -DMAIN=kernel_main -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 	$(CROSS)objcopy -O binary -j .text -j .rodata $< build/kernel.bin
@@ -86,4 +86,19 @@ test-vm: wasm3 build/probe.wasm
 	build/test-vm build/probe.wasm
 
 build/vm.o: runtime/vm.c runtime/vm.h Makefile | wasm3
-	$(CROSS)gcc -Os -I. -mabi=call0 -ffreestanding -fno-builtin -nostdlib -r $(M3_FLAGS) $(M3_SRC) runtime/vm.c -Wl,--gc-sections,-u,vm_run -o $@
+	$(CROSS)gcc -Os -I. -mabi=call0 -ffreestanding -fno-builtin -nostdlib -r -DM3_THREAD_LOCAL= -DM3_HAS_THREAD_LOCAL=0 $(M3_FLAGS) $(M3_SRC) runtime/vm.c -Wl,--gc-sections,-u,vm_run -o $@
+
+HASH_REV = cfbde48414baacf51fc7c74f275190881f037d32
+.PHONY: hash
+hash: | build
+	test -d build/hash || (git init build/hash && git -C build/hash fetch --depth 1 https://github.com/B-Con/crypto-algorithms.git $(HASH_REV) && git -C build/hash checkout --detach FETCH_HEAD)
+	test "$$(git -C build/hash rev-parse HEAD)" = $(HASH_REV)
+	git -C build/hash diff --quiet HEAD -- sha256.c sha256.h
+
+.PHONY: send-probe
+send-probe: build/probe.hype
+	uv run --no-project --with pyserial python -m tools.send $(PORT) $<
+
+.PHONY: check-probe
+check-probe: build/probe.hype
+	uv run --no-project --with pyserial --with wasmtime==30.0.0 python -m tests.transfer $(PORT)
