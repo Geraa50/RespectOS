@@ -34,16 +34,17 @@ static void memory(uint32_t cycles, uint32_t peak, uint32_t remaining, uint32_t 
     early_puts(line);
 }
 
-static void splash(void)
+static int splash(void)
 {
     struct mono_frame frame;
     if (!display_init()) {
         early_puts("LCD: M5PM1 error\r\n");
-        return;
+        return 0;
     }
     splash_render(&frame);
     display_present(&frame);
     early_puts("LCD: 240x135 sent\r\n");
+    return 1;
 }
 
 void boot_main(void)
@@ -65,7 +66,7 @@ void boot_main(void)
     hex(line + 24, img.entry);
     early_puts(line);
     static const struct early_console console = {
-        kernel_marker, sample, memory, splash, early_getc, early_puts
+        kernel_marker, sample, memory, splash, early_getc, early_puts, display_rows
     };
     ((void (*)(const struct early_console *))img.entry)(&console);
 }

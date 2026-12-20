@@ -157,15 +157,23 @@ static void word(uint16_t value)
     spi(value);
 }
 
-void display_present(const struct mono_frame *frame)
+void display_rows(unsigned y, unsigned count, const uint8_t rows[][SCREEN_W / 8])
 {
+    if (!count || y >= SCREEN_H || count > SCREEN_H - y) return;
     GPIO(0x18) = BIT(CS);
     command(0x2a); word(40); word(40 + SCREEN_W - 1);
-    command(0x2b); word(53); word(53 + SCREEN_H - 1);
+    command(0x2b); word(53 + y); word(53 + y + count - 1);
     command(0x2c);
-    for (unsigned y = 0; y < SCREEN_H; ++y)
+    for (unsigned row = 0; row < count; ++row)
         for (unsigned x = 0; x < SCREEN_W; ++x)
-            word(frame->rows[y][x / 8] & BIT(x % 8) ? 0xffff : 0);
+            word(rows[row][x / 8] & BIT(x % 8) ? 0xffff : 0);
+    GPIO(0x14) = BIT(CS);
+}
+
+void display_present(const struct mono_frame *frame)
+{
+    display_rows(0, SCREEN_H, frame->rows);
+    GPIO(0x18) = BIT(CS);
     command(0x29);
     GPIO(0x14) = BIT(CS) | BIT(BL);
 }

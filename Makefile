@@ -13,7 +13,7 @@ test-heap: | build
 	$(CC) $(WARN) -std=c11 -I. kernel/heap.c tests/heap.c -o build/test-heap
 	build/test-heap
 
-KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h
+KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h graphics/console.c graphics/console.h hal/display.h
 build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h $(KERNEL) | build
 	$(LINK) -DKERNEL -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
 
@@ -50,6 +50,8 @@ test-shell: | build
 test-lcd: | build
 	$(CC) $(WARN) -std=c11 -I. graphics/splash.c tests/display.c -o build/test-lcd
 	build/test-lcd
+	$(CC) $(WARN) -std=c11 -I. graphics/console.c tests/console.c -o build/test-console
+	build/test-console
 
 test-t02: build/respect.bin
 	$(CC) $(WARN) -std=c11 -I. $(filter %.c,$(KERNEL)) tests/switch.c -o build/test-switch

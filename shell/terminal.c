@@ -87,9 +87,14 @@ void terminal_feed(struct terminal *t, uint8_t c)
     if (c == '\r' || c == '\n') {
         t->line[t->length] = 0;
         if (t->rejected || !valid_utf8((const uint8_t *)t->line)) t->write("ERR input");
-        else execute(t);
+        else {
+            if (t->submitted) t->submitted(t->line);
+            execute(t);
+        }
         t->length = t->rejected = 0;
-        t->write("\r\n> ");
+        t->write("\r\n");
+        if (t->prompt) t->prompt("> ");
+        else t->write("> ");
     } else if (c == 8 || c == 127) {
         if (t->length)
             while (((uint8_t)t->line[--t->length] & 0xc0) == 0x80 && t->length) {}

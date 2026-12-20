@@ -6,6 +6,8 @@ struct terminal {
     unsigned length, rejected, cr;
     void (*write)(const char *);
     void (*info)(void);
+    void (*submitted)(const char *);
+    void (*prompt)(const char *);
 };
 
 void terminal_feed(struct terminal *t, uint8_t c);
