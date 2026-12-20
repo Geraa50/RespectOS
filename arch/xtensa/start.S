@@ -14,6 +14,16 @@ _start:
     addi a3, a3, 4
     j 1b
 2:
+    movi a3, _const_image
+    movi a4, _const_start
+    movi a5, _const_end
+3:  bgeu a4, a5, 4f
+    l32i a6, a3, 0
+    s32i a6, a4, 0
+    addi a3, a3, 4
+    addi a4, a4, 4
+    j 3b
+4:
 #endif
     movi a0, 0
     call0 MAIN

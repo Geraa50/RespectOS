@@ -1,0 +1,99 @@
+#include "terminal.h"
+
+static int equal(const char *s, const char *word)
+{
+    while (*s && *s == *word) { ++s; ++word; }
+    return *s == *word;
+}
+
+static char *spaces(char *s)
+{
+    while (*s == ' ') ++s;
+    return s;
+}
+
+static int number(char **input, int32_t *out)
+{
+    char *p = spaces(*input);
+    int negative = *p == '-';
+    if (negative || *p == '+') ++p;
+    if (*p < '0' || *p > '9') return 0;
+    uint32_t n = 0;
+    while (*p >= '0' && *p <= '9') {
+        unsigned digit = *p++ - '0';
+        if (n > 214748364u || (n == 214748364u && digit > 7u + negative)) return 0;
+        n = n * 10 + digit;
+    }
+    if (*p && *p != ' ') return 0;
+    *input = spaces(p);
+    *out = n == 2147483648u ? INT32_MIN : negative ? -(int32_t)n : (int32_t)n;
+    return 1;
+}
+
+static void add(struct terminal *t, char *args)
+{
+    int32_t a, b;
+    if (!number(&args, &a) || !number(&args, &b) || *args ||
+        (b > 0 && a > INT32_MAX - b) || (b < 0 && a < INT32_MIN - b)) {
+        t->write("ERR add");
+        return;
+    }
+    int32_t sum = a + b;
+    uint32_t n = sum < 0 ? 0u - (uint32_t)sum : (uint32_t)sum;
+    char text[12];
+    char *p = text + sizeof text;
+    *--p = 0;
+    do { *--p = '0' + n % 10; n /= 10; } while (n);
+    if (sum < 0) *--p = '-';
+    t->write(p);
+}
+
+static void execute(struct terminal *t)
+{
+    char *cmd = spaces(t->line);
+    int slash = *cmd == '/';
+    cmd += slash;
+    char *args = cmd;
+    while (*args && *args != ' ') ++args;
+    if (*args) *args++ = 0;
+    if (equal(cmd, "echo")) t->write(args);
+    else if (equal(cmd, "add")) add(t, args);
+    else if (equal(cmd, "help")) t->write("help clear echo info add");
+    else if (equal(cmd, "clear")) t->write("\033[2J\033[H");
+    else if (equal(cmd, "info") && !*spaces(args)) t->info();
+    else if (slash) t->write("ERR command");
+    else if (*cmd) t->write("Offline: server unavailable");
+}
+
+static int valid_utf8(const uint8_t *p)
+{
+    while (*p) {
+        unsigned lead = *p++;
+        if (lead < 128) continue;
+        if (lead < 0xc2 || lead > 0xf4) return 0;
+        if ((lead == 0xe0 && *p < 0xa0) || (lead == 0xed && *p >= 0xa0) ||
+            (lead == 0xf0 && *p < 0x90) || (lead == 0xf4 && *p >= 0x90)) return 0;
+        unsigned more = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+        while (more--) if ((*p++ & 0xc0) != 0x80) return 0;
+    }
+    return 1;
+}
+
+void terminal_feed(struct terminal *t, uint8_t c)
+{
+    int skip = t->cr && c == '\n';
+    t->cr = c == '\r';
+    if (skip) return;
+    if (c == '\r' || c == '\n') {
+        t->line[t->length] = 0;
+        if (t->rejected || !valid_utf8((const uint8_t *)t->line)) t->write("ERR input");
+        else execute(t);
+        t->length = t->rejected = 0;
+        t->write("\r\n> ");
+    } else if (c == 8 || c == 127) {
+        if (t->length)
+            while (((uint8_t)t->line[--t->length] & 0xc0) == 0x80 && t->length) {}
+    } else if (c < 32 || t->length == sizeof t->line - 1) {
+        t->rejected = 1;
+    } else t->line[t->length++] = c;
+}

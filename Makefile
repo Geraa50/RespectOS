@@ -13,12 +13,12 @@ test-heap: | build
 	$(CC) $(WARN) -std=c11 -I. kernel/heap.c tests/heap.c -o build/test-heap
 	build/test-heap
 
-KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h
+KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h
 build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h $(KERNEL) | build
 	$(LINK) -DKERNEL -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
-	$(CROSS)objcopy -O binary -j .text $< build/kernel.bin
+	$(CROSS)objcopy -O binary -j .text -j .rodata $< build/kernel.bin
 	python3 tools/pack_kernel.py build/kernel.bin $@ $$($(CROSS)objdump -h $< | awk '$$2==".text" {print $$4}') $$($(CROSS)nm $< | awk '$$3=="_start" {print $$1}')
 
 DISPLAY = drivers/sticks3/lcd.c graphics/splash.c graphics/splash.h hal/display.h
@@ -36,9 +36,16 @@ PORT ?= /dev/ttyACM0
 ram: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT)
 
-.PHONY: ram-heap ram-lcd test-lcd
-ram-t02 ram-heap ram-lcd: build/respect.bin
-	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --t02 $(if $(filter ram-heap ram-lcd,$@),--heap) $(if $(filter ram-lcd,$@),--lcd)
+.PHONY: ram-heap ram-lcd ram-shell test-lcd test-shell
+ram-heap: RAM_FLAGS = --heap
+ram-lcd: RAM_FLAGS = --heap --lcd
+ram-shell: RAM_FLAGS = --heap --lcd --shell
+ram-t02 ram-heap ram-lcd ram-shell: build/respect.bin
+	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --t02 $(RAM_FLAGS)
+
+test-shell: | build
+	$(CC) $(WARN) -std=c11 -I. shell/terminal.c tests/terminal.c -o build/test-shell
+	build/test-shell
 
 test-lcd: | build
 	$(CC) $(WARN) -std=c11 -I. graphics/splash.c tests/display.c -o build/test-lcd

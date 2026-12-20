@@ -29,7 +29,28 @@ def progress(trace):
     return True
 
 
-def main(port, t02=False, heap=False, lcd=False):
+def shell_test(stream):
+    def request(command, pattern):
+        stream.write(command.encode() + b'\r\n')
+        reply = stream.read_until(b'\r\n> ', size=256)
+        if not re.fullmatch(pattern + rb'\r\n> ', reply):
+            raise SystemExit(f'Unexpected response for {command!r}: {reply!r}')
+        print(reply.decode(), end='')
+        return reply
+
+    stream.timeout = 2
+    info = rb'RespectOS dev \| CPU=1 tasks=2 switches=0x([0-9a-f]{8})'
+    before = request('/info', info)
+    request('add 6 7', b'13')
+    request('/echo Приветя\b', 'Привет'.encode())
+    request('/add 2147483647 1', b'ERR add')
+    time.sleep(0.1)
+    after = request('info', info)
+    if int(re.match(info, after)[1], 16) <= int(re.match(info, before)[1], 16):
+        raise SystemExit('Switch counter did not advance')
+
+
+def main(port, t02=False, heap=False, lcd=False, shell=False):
     image = Path('build/kernel.rsk').read_bytes()
     load, entry, size = unpack_from('<III', image, 4)
     expected = (f'RespectOS: stage2 v1\r\n{load:08x}-{load+size:08x} '
@@ -49,8 +70,12 @@ def main(port, t02=False, heap=False, lcd=False):
                 raise SystemExit('LCD power setup failed')
             if lcd and b'LCD: 240x135 sent\r\n' not in after:
                 continue
+            if shell and not after.endswith(b'\r\n> '):
+                continue
             if marker and (not heap or memory_ok) and (not t02 or progress(after)):
                 print(trace.decode(errors='replace'), end='')
+                if shell:
+                    shell_test(stream)
                 return
         raise SystemExit(f'Incomplete RAM boot trace: {trace[-256:]!r}')
 
@@ -61,4 +86,5 @@ if __name__ == '__main__':
     parser.add_argument('--t02', action='store_true')
     parser.add_argument('--heap', action='store_true')
     parser.add_argument('--lcd', action='store_true')
+    parser.add_argument('--shell', action='store_true')
     main(**vars(parser.parse_args()))
