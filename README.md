@@ -4,7 +4,7 @@
 
 **Design for a small operating system on M5Stack StickS3.** A new device opens a single chat terminal. Ask for a calculator, grant permissions and run the resulting application on the device. A paired computer generates and compiles the program. Once installed, a local application should survive a reboot and work without the computer.
 
-**20 December 2026:** `make` builds a RAM boot experiment with a custom second stage and a minimal kernel entry. `make test-image` runs the host-side loader checks. See [build and hardware steps](docs/KERNEL.md). Boot on StickS3 is still unverified.
+**20 December 2026:** `make ram` reached the custom second stage and kernel entry on a physical StickS3 via USB. Cold boot from Flash is pending. `make test-image` runs the host-side loader checks. See [build and hardware steps](docs/KERNEL.md) and [boot trace](docs/TESTS.md#ram-boot).
 
 ## Design
 

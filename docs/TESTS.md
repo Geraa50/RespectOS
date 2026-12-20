@@ -23,6 +23,23 @@ Ubuntu, `make -B all test-image`: собраны два ELF без станда�
 
 Позже подключён StickS3 (UiFlow2, `303a:832b`), `/dev/ttyACM0`, `root:dialout`, режим 0660. `flash_id` остановился при открытии порта: `Permission denied`. Плата не перепрошивалась, журнал с неё не получен. После предоставления доступа — [проверка в RAM](KERNEL.md), затем отдельная проверка T01.
 
+<a id="ram-boot"></a>
+
+## Запуск в RAM на StickS3 · 20.12.2026
+
+Образ из `4995974`, SHA-256 файла `build/respect.bin`: `751a3c21c4bcdc492297495cf8c2dc4c82498241c40a13a1c227586bcfb52339`. После добавления пользователя в `dialout` и перехода в ROM (`303a:1001`) esptool 4.9.0 определил ESP32-S3-PICO-1 v0.2, Flash 8 МБ, PSRAM 8 МБ. Команда `sg dialout -c 'make ram PORT=/dev/ttyACM0'`.
+
+Первый прогон: получены адреса и метка ядра, пропущена первая строка. После ограничения опережающего чтения SLIP в `tools/ram.py` и возврата в ROM через USB reset получен полный журнал:
+
+```text
+All segments done, executing at 4037804c
+RespectOS: stage2 v1
+40390000-40390020 entry=40390004
+RespectOS: kernel entered
+```
+
+Первая строка от esptool, остальные от платы. Обе точки входа совпали с `_start` в `build/boot.elf.map` и `build/kernel.elf.map`. Код ядра вызвал функцию метки. UiFlow2 во Flash сохранён, холодный старт RespectOS (T01) не проверен.
+
 ## Пакет с импортами · 20.12.2026
 
 Ubuntu, `make test-app`, Zig 0.13.0 и Wasmtime 30.0.0. Собраны `probe.wasm` (262 байта) и `probe.hype` (575 байт). Пройдены четыре теста: запуск, события и остановка с имитацией `respect.os_clear` и `respect.os_present`; отклонение повреждений контейнера; отказ при несовместимом манифесте; отказ при неверном импорте и типе аргумента. Код примера написан вручную, на StickS3 не устанавливался. T06 и T07 открыты.
