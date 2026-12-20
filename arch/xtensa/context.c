@@ -23,6 +23,17 @@ uint32_t cpu_cycles(void)
     return n;
 }
 
+_Noreturn void cpu_shutdown(int reboot)
+{
+    __asm__ volatile("rsil a2, 15; rsync" ::: "a2", "memory");
+    if (reboot) {
+        volatile uint32_t *options0 = (volatile uint32_t *)0x60008000;
+        *options0 |= 1u << 31; /* RTC_CNTL_SW_SYS_RST */
+        __asm__ volatile("memw" ::: "memory");
+    }
+    for (;;) __asm__ volatile("waiti 15");
+}
+
 void *cpu_context(void *stack, size_t size, void (*entry)(void))
 {
     uint32_t *frame = (uint32_t *)((uint8_t *)stack + size - FRAME_SIZE);

@@ -10,6 +10,7 @@ static void (*tasks[2])(void);
 static unsigned started;
 
 const char *cpu_platform(void) { return "host"; }
+_Noreturn void cpu_shutdown(int reboot) { (void)reboot; __builtin_trap(); }
 uint32_t cpu_hz(void) { return 40000000; }
 uint32_t cpu_cycles(void) { return 0; }
 

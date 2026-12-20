@@ -67,7 +67,11 @@ static void execute(struct terminal *t)
             t->write("OK");
         }
     }
-    else if (equal(cmd, "help")) t->write("help clear echo info add color");
+    else if (equal(cmd, "help")) t->write("help clear echo info add color\r\nreboot halt");
+    else if (equal(cmd, "reboot") || equal(cmd, "halt")) {
+        if (*spaces(args) || !t->shutdown) t->write("ERR command");
+        else t->shutdown(equal(cmd, "reboot"));
+    }
     else if (equal(cmd, "clear")) t->write("\033[2J\033[H");
     else if (equal(cmd, "info")) {
         int32_t page = 1;

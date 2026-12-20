@@ -11,6 +11,7 @@ static void write_text(const char *text)
 
 static void info(unsigned page) { write_text(page == 1 ? "info" : page == 2 ? "tasks" : "heap"); }
 static unsigned current = 15;
+static void shutdown(int reboot) { write_text(reboot ? "reset" : "stop"); }
 static void color(unsigned index) { current = index; }
 static struct terminal t = {.write = write_text, .info = info, .color = color};
 
@@ -27,6 +28,14 @@ static void check(const char *line, const char *want)
 int main(void)
 {
     check("/info", "info");
+    check("halt", "ERR command");
+    t.shutdown = shutdown;
+    check("halt", "stop");
+    check("/halt ", "stop");
+    check("reboot", "reset");
+    check("/reboot", "reset");
+    check("/reboot now", "ERR command");
+    check("halt 1", "ERR command");
     check("info 2", "tasks");
     check("/info 3", "heap");
     check("/info 0", "ERR info: 1-3");

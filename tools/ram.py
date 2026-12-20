@@ -51,12 +51,20 @@ def shell_test(stream):
     before = request('info 2', tasks)
     request('/info 3', heap)
     request('info 4', b'ERR info: 1-3')
-    request('color 0', b'OK')
-    request('/color 10', b'OK')
-    for arg in (' 99', ' x', ''):
-        request('color' + arg, b'ERR color')
-    request('color 15', b'OK')
-    request('add 6 7', b'13')
+    for prefix in ('', '/'):
+        request(prefix + 'help', b'help clear echo info add color\r\nreboot halt')
+        request(prefix + 'clear', re.escape(b'\x1b[2J\x1b[H'))
+        request(prefix + 'echo RespectOS', b'RespectOS')
+        for arg in (' 0', ' 10', ' 15'):
+            request(prefix + 'color' + arg, b'OK')
+        for arg in (' 99', ' x', ''):
+            request(prefix + 'color' + arg, b'ERR color')
+        request(prefix + 'add 6 7', b'13')
+        request(prefix + 'add 0 0', b'0')
+        for arg in ('6', '6 z', '1 2 3', '999999999999999 1'):
+            request(prefix + 'add ' + arg, b'ERR add')
+        for cmd in ('halt', 'reboot'):
+            request(prefix + cmd + ' extra', b'ERR command')
     request('/echo Приветя\b', 'Привет'.encode())
     request('echo \x07ignored\x1b\x0bGhbdtnz\b\x0b!', 'Привет!'.encode())
     request('/add 2147483647 1', b'ERR add')

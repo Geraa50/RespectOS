@@ -86,6 +86,13 @@ static void poll_buttons(void)
     }
 }
 
+static void shutdown(int reboot)
+{
+    output(reboot ? "Rebooting. RAM session ends.\r\n" : "Halted. Press hardware reset.\r\n");
+    if (lcd) screen_flush("", 0);
+    cpu_shutdown(reboot);
+}
+
 static void second(void)
 {
     uint32_t last = 0;
@@ -97,6 +104,7 @@ static void second(void)
     term.prompt = console->write_text;
     term.color = screen_color;
     term.info = info;
+    term.shutdown = shutdown;
     for (;;) {
         ++counts[1];
         if (samples == 2) {
