@@ -3,13 +3,18 @@ ESPTOOL ?= uv run --no-project --with esptool==4.9.0 esptool.py --chip esp32s3
 WARN = -Wall -Wextra -Werror
 LINK = $(CROSS)gcc $(WARN) -Os -I. -mabi=call0 -ffreestanding -nostdlib -fno-builtin -Wl,-Map,$@.map -T $<
 
-.PHONY: all test-image ram ram-t02 test-t02
+.PHONY: all test-image ram ram-t02 test-t02 test-heap
 all: build/respect.bin
 
 build:
 	mkdir -p $@
 
-build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h kernel/main.c hal/context.h hal/early.h | build
+test-heap: | build
+	$(CC) $(WARN) -std=c11 -I. kernel/heap.c tests/heap.c -o build/test-heap
+	build/test-heap
+
+KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h
+build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h $(KERNEL) | build
 	$(LINK) -DKERNEL -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
@@ -30,11 +35,12 @@ PORT ?= /dev/ttyACM0
 ram: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT)
 
-ram-t02: build/respect.bin
-	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --t02
+.PHONY: ram-heap
+ram-t02 ram-heap: build/respect.bin
+	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --t02 $(if $(filter ram-heap,$@),--heap)
 
 test-t02: build/respect.bin
-	$(CC) $(WARN) -std=c11 -I. kernel/main.c tests/switch.c -o build/test-switch
+	$(CC) $(WARN) -std=c11 -I. $(filter %.c,$(KERNEL)) tests/switch.c -o build/test-switch
 	build/test-switch
 	uv run --no-project --with esptool==4.9.0 python -m tests.tick
 

@@ -14,6 +14,11 @@ static void entered(void)
     started = 1;
 }
 
+static void memory(uint32_t cycles, uint32_t peak, uint32_t remaining, uint32_t largest)
+{
+    assert(cycles == 10 && peak == 2048 && !remaining && largest == 4080);
+}
+
 void *cpu_context(void *stack, size_t size, void (*entry)(void))
 {
     static unsigned n;
@@ -41,7 +46,7 @@ _Noreturn void cpu_start(void *frame)
 
 int main(void)
 {
-    const struct early_console console = {.entered = entered};
+    const struct early_console console = {.entered = entered, .memory = memory};
     kernel_main(&console);
     return EXIT_FAILURE;
 }

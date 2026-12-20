@@ -5,6 +5,7 @@ static _Alignas(16) uint8_t stacks[2][2048];
 static void *frames[2];
 static volatile uint32_t counts[2], switches;
 static const struct early_console *console;
+extern int heap_probe(const struct early_console *early);
 
 static void first(void)
 {
@@ -36,6 +37,7 @@ void kernel_main(const struct early_console *early)
 {
     console = early;
     console->entered();
+    if (!heap_probe(console)) return;
     frames[0] = cpu_context(stacks[0], sizeof stacks[0], first);
     frames[1] = cpu_context(stacks[1], sizeof stacks[1], second);
     cpu_start(frames[0]);

@@ -23,6 +23,16 @@ static void sample(uint32_t switches, uint32_t first, uint32_t second)
     early_puts(line);
 }
 
+static void memory(uint32_t cycles, uint32_t peak, uint32_t remaining, uint32_t largest)
+{
+    static char line[] = "HEAP 00000000 00000000 00000000 00000000\r\n";
+    hex(line + 5, cycles);
+    hex(line + 14, peak);
+    hex(line + 23, remaining);
+    hex(line + 32, largest);
+    early_puts(line);
+}
+
 void boot_main(void)
 {
     struct image img;
@@ -41,6 +51,6 @@ void boot_main(void)
     hex(line + 9, img.load + img.size);
     hex(line + 24, img.entry);
     early_puts(line);
-    static const struct early_console console = {kernel_marker, sample};
+    static const struct early_console console = {kernel_marker, sample, memory};
     ((void (*)(const struct early_console *))img.entry)(&console);
 }

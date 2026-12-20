@@ -29,7 +29,7 @@ def progress(trace):
     return True
 
 
-def main(port, t02=False):
+def main(port, t02=False, heap=False):
     image = Path('build/kernel.rsk').read_bytes()
     load, entry, size = unpack_from('<III', image, 4)
     expected = (f'RespectOS: stage2 v1\r\n{load:08x}-{load+size:08x} '
@@ -44,7 +44,8 @@ def main(port, t02=False):
         while time.monotonic() < deadline:
             trace.extend(stream.read(128))
             _, marker, after = trace.partition(expected)
-            if marker and (not t02 or progress(after)):
+            memory_ok = after.startswith(b'HEAP 0000000a 00000800 00000000 00000ff0\r\n')
+            if marker and (not heap or memory_ok) and (not t02 or progress(after)):
                 print(trace.decode(errors='replace'), end='')
                 return
         raise SystemExit(f'Incomplete RAM boot trace: {trace[-256:]!r}')
@@ -54,4 +55,5 @@ if __name__ == '__main__':
     parser = ArgumentParser()
     parser.add_argument('port')
     parser.add_argument('--t02', action='store_true')
+    parser.add_argument('--heap', action='store_true')
     main(**vars(parser.parse_args()))
