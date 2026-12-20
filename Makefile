@@ -70,3 +70,20 @@ build/probe.hype: build/probe.wasm tools/hype.py sdk/examples/probe.json
 .PHONY: test-app
 test-app: build/probe.hype
 	$(WASM) -m tests.app
+
+M3_REV = 28ecb9af6d2040e474a70f7cb7f43666740141fb
+M3 = build/wasm3/source
+M3_SRC = $(addprefix $(M3)/m3_,$(addsuffix .c,bind code compile core deterministic env exec function info module parse validate xxh64))
+M3_FLAGS = -I$(M3) -DNDEBUG -Dd_m3HasFloat=0 -Dd_m3HasExceptionHandling=0 -Dd_m3HasTypedRefs=0 -Dd_m3HasRefTypes=0 -Dd_m3HasWideArithmetic=0 -Dd_m3HasMemory64=0 -Dd_m3HasMultiMemory=0 -Dd_m3HasAtomics=0 -Dd_m3HasGasMetering=1 -Dd_m3MaxNativeStack=8192 -Dd_m3MaxFunctionStackHeight=128 -Dd_m3CodePageAlignSize=1024 -Dd_m3VerboseErrorMessages=0 -Dd_m3GuardedMemory=0 -Dd_m3MaxLinearMemoryPages=4 -ffunction-sections -fdata-sections
+.PHONY: wasm3 test-vm
+wasm3: | build
+	test -d build/wasm3 || (git init build/wasm3 && git -C build/wasm3 fetch --depth 1 https://github.com/wasm3/wasm3.git $(M3_REV) && git -C build/wasm3 checkout --detach FETCH_HEAD)
+	test "$$(git -C build/wasm3 rev-parse HEAD)" = $(M3_REV)
+	git -C build/wasm3 diff --quiet HEAD -- source
+
+test-vm: wasm3 build/probe.wasm
+	$(CC) -Os -I. $(M3_FLAGS) $(M3_SRC) runtime/vm.c tests/vm.c -Wl,--gc-sections -o build/test-vm
+	build/test-vm build/probe.wasm
+
+build/vm.o: runtime/vm.c runtime/vm.h Makefile | wasm3
+	$(CROSS)gcc -Os -I. -mabi=call0 -ffreestanding -fno-builtin -nostdlib -r $(M3_FLAGS) $(M3_SRC) runtime/vm.c -Wl,--gc-sections,-u,vm_run -o $@
