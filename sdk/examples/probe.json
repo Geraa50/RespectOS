@@ -1,0 +1,13 @@
+{
+  "id": "probe",
+  "name": "Проверка экрана",
+  "version": "0.1.0",
+  "sdk_version": "0.1",
+  "runtime": "wasm32",
+  "entry": "app_start",
+  "permissions": [],
+  "memory_limit_kib": 256,
+  "background": false,
+  "commands": [],
+  "assets": []
+}

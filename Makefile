@@ -29,3 +29,14 @@ test-image: build/kernel.rsk
 PORT ?= /dev/ttyACM0
 ram: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT)
+
+WASM = uv run --no-project --with wasmtime==30.0.0 python
+build/probe.wasm: sdk/examples/probe.c sdk/respect.h | build
+	uv run --no-project --with ziglang==0.13.0 python -m ziglang cc -target wasm32-freestanding -Oz -nostdlib -Isdk $(WARN) -Wl,--no-entry,--export=app_start,--export=app_event,--export=app_stop,--max-memory=0x40000,-z,stack-size=8192 $< -o $@
+
+build/probe.hype: build/probe.wasm tools/hype.py sdk/examples/probe.json
+	$(WASM) -m tools.hype sdk/examples/probe.json $< $@
+
+.PHONY: test-app
+test-app: build/probe.hype
+	$(WASM) -m tests.app
