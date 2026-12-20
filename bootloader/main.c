@@ -1,0 +1,36 @@
+#include "image.h"
+#include "hal/early.h"
+
+extern const uint8_t image_start[], image_end[];
+
+static void kernel_marker(void)
+{
+    early_puts("RespectOS: kernel entered\r\n");
+}
+
+static void hex(char *dest, uint32_t n)
+{
+    for (int i = 7; i >= 0; --i, n >>= 4)
+        dest[i] = "0123456789abcdef"[n & 15];
+}
+
+void boot_main(void)
+{
+    struct image img;
+    early_puts("RespectOS: stage2 v1\r\n");
+    size_t length = (uintptr_t)image_end - (uintptr_t)image_start;
+    if (!decode_image(image_start, length, 0x40390000, 0x40394000, &img)) {
+        early_puts("RSK1 rejected\r\n");
+        return;
+    }
+    volatile uint32_t *iram = (volatile uint32_t *)img.load;
+    const uint32_t *words = (const uint32_t *)(image_start + HEADER_SIZE);
+    for (unsigned i = 0; i < img.size / 4; ++i) iram[i] = words[i];
+    __asm__ volatile("memw; isync" ::: "memory");
+    static char line[] = "00000000-00000000 entry=00000000\r\n";
+    hex(line, img.load);
+    hex(line + 9, img.load + img.size);
+    hex(line + 24, img.entry);
+    early_puts(line);
+    ((void (*)(early_marker))img.entry)(kernel_marker);
+}

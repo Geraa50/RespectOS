@@ -1,0 +1,31 @@
+CROSS ?= $(HOME)/.platformio/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s3-elf-
+ESPTOOL ?= uv run --no-project --with esptool==4.9.0 esptool.py --chip esp32s3
+WARN = -Wall -Wextra -Werror
+LINK = $(CROSS)gcc $(WARN) -Os -I. -mabi=call0 -ffreestanding -nostdlib -fno-builtin -Wl,-Map,$@.map -T $<
+
+.PHONY: all test-image ram
+all: build/respect.bin
+
+build:
+	mkdir -p $@
+
+build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S kernel/main.c hal/early.h | build
+	$(LINK) -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
+
+build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
+	$(CROSS)objcopy -O binary -j .text $< build/kernel.bin
+	python3 tools/pack_kernel.py build/kernel.bin $@ $$($(CROSS)objdump -h $< | awk '$$2==".text" {print $$4}') $$($(CROSS)nm $< | awk '$$3=="_start" {print $$1}')
+
+build/boot.elf: arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk
+	$(LINK) -DMAIN=boot_main $(filter %.c %.S,$^) -o $@
+
+build/respect.bin: build/boot.elf
+	$(ESPTOOL) elf2image --flash_size 8MB --flash_mode dio --flash_freq 40m -o $@ $<
+
+test-image: build/kernel.rsk
+	$(CC) $(WARN) -std=c11 -shared -fPIC bootloader/image.c -o build/image.so
+	python3 -m tests.image
+
+PORT ?= /dev/ttyACM0
+ram: build/respect.bin
+	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT)

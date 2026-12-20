@@ -4,7 +4,7 @@
 
 **Design for a small operating system on M5Stack StickS3.** A new device opens a single chat terminal. Ask for a calculator, grant permissions and run the resulting application on the device. A paired computer generates and compiles the program. Once installed, a local application should survive a reboot and work without the computer.
 
-**Status on 20 December 2026** — design documents for the 0.1 lab demonstration, scheduled for 25 December. This archive contains no firmware, compiled packages or test results. No build command is available yet.
+**20 December 2026:** `make` builds a RAM boot experiment with a custom second stage and a minimal kernel entry. `make test-image` runs the host-side loader checks. See [build and hardware steps](docs/KERNEL.md). Boot on StickS3 is still unverified.
 
 ## Design
 
