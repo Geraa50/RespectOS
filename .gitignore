@@ -1,0 +1,20 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/server/data/
+/server/secrets/
+
+# Local tools and build outputs
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+build/
+dist/
+*.log
+.DS_Store
+Thumbs.db

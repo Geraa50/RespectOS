@@ -1,0 +1,2218 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RespectOS · Лабораторная № 5</title>
+<style>
+*{box-sizing:border-box}html{--ink:#191a19;--dim:#5b605e;--rule:#d8dbd7;--fog:#f4f5f2;--mono:"Cascadia Mono",Consolas,monospace;color:var(--ink);font:16px/1.6 "Segoe UI",Arial,sans-serif}
+body,figure,h1,h2,h3,p{margin:0}body{overflow-wrap:anywhere}a{color:inherit;text-underline-offset:.2em;text-decoration-color:#8e918f}a:hover{text-decoration-color:black;background:#ebedea}button,input{font:inherit;color:inherit;min-height:36px;border:1px solid var(--rule);background:white;padding:5px 12px;border-radius:6px;cursor:pointer}input{cursor:text}button:hover{border-color:#333}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #222;outline-offset:3px}
+aside{background:var(--fog);width:260px;position:fixed;inset:0 auto 0 0;height:100dvh;overflow:auto;z-index:5;padding:22px 18px 36px;border-right:1px solid var(--rule)}.brand{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:650;letter-spacing:-.7px;text-decoration:none;padding:0 6px}.logo{background:var(--ink);color:white;display:grid;place-items:center;width:34px;height:34px;border-radius:8px;font:700 16px var(--mono)}.group,.over{font:600 11px/1.4 var(--mono);letter-spacing:1.55px;color:var(--dim);text-transform:uppercase}.group{margin:22px 9px 5px}nav a{display:flex;align-items:center;gap:10px;font-size:14px;min-height:33px;padding:5px 9px;text-decoration:none;border-radius:6px}nav a span{color:#696e69;font:12px var(--mono)}nav a.active{background:#1b1c1b;color:white}nav a.active span{color:#c7c9c6}
+main{margin-left:260px}header{position:sticky;top:0;background:#fffffffa;border-bottom:1px solid var(--rule);z-index:3;display:flex;align-items:center;gap:14px;padding:14px clamp(22px,4vw,70px)}header .over{flex:1}header input{font-size:14px;width:min(26vw,265px);background:#f7f8f6;min-width:0}header button{font-size:14px}#toggle{display:none}#shade{display:none}
+article,#results{width:min(100%,1080px);padding:46px clamp(22px,4vw,70px) 96px;margin:0 auto}h1{font-size:clamp(32px,3.38vw,48px);line-height:1.09;letter-spacing:-.038em;margin:12px 0 19px;font-weight:650}h2{font-size:clamp(22px,2.1vw,30px);line-height:1.19;margin:42px 0 16px;letter-spacing:-.02em}h3{font-size:20px;line-height:1.28;margin:26px 0 12px}p,ul,ol{margin-bottom:16px}li{margin:7px 0}ul,ol{padding-left:23px}h1+p:has(a){color:var(--dim);font-size:14px;margin-bottom:26px}
+.table{overflow:auto;margin:18px 0 26px;border:1px solid var(--rule);border-radius:8px}table{border-collapse:collapse;font-size:15px;line-height:1.52;width:100%;text-align:left}th,td{padding:12px 14px;vertical-align:top}th{background:var(--fog);font-size:13px;font-weight:600}td{border-top:1px solid var(--rule)}td:first-child{font-weight:550;min-width:82px}td:not(:first-child){min-width:115px}#DECISIONS td:first-child,#DEFENSE td:first-child{font:14px var(--mono);width:54px;min-width:40px}#DECISIONS td:nth-child(2){width:24%;font-weight:600}#DECISIONS td a{display:block}tr,li,h2{scroll-margin:100px}tr.hit,.hit{background:#e8ebe4;box-shadow:inset 4px 0 var(--ink)}code{font: .91em var(--mono);border-radius:4px;background:#eff1ee;padding:2px 4px}pre{padding:20px;overflow:auto;border-radius:8px;background:#202220;color:#f6f7f5;font:14px/1.6 var(--mono)}pre code{font:inherit;background:none;padding:0}.lic{white-space:pre-wrap}figure{padding:22px;background:#fafbf9;border:1px solid var(--rule);border-radius:8px;text-align:center}figure svg{width:100%;max-height:510px;height:auto}
+#home{padding-top:36px}.hero{position:relative;display:grid;grid-template-columns:1fr 30%;align-items:center;overflow:hidden;padding:clamp(22px,3vw,42px);border-radius:14px;background:#171917;color:#fff}.hero .over{color:#c6cbc5;font-size:12px}.hero h1{font:650 clamp(42px,5.6vw,78px)/1.04 "Segoe UI",Arial,sans-serif;letter-spacing:-.055em;margin:18px 0}.hero p{font-size:clamp(16px,1.45vw,20px);line-height:1.5;color:#e8ebe6;margin:0;max-width:480px}.hardware{width:100%;max-height:200px;transform:rotate(-9deg);margin-left:6%}.cells{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0 24px;gap:12px}.cells a{display:block;text-decoration:none;border:1px solid var(--rule);border-radius:9px;padding:16px}.cells b{display:block;font-size:17px;margin-bottom:5px}.cells span,.note{font-size:14px;color:var(--dim);line-height:1.45;display:block}.note{border-left:3px solid #383c37;padding-left:14px;margin:24px 0}.steps{padding:0;list-style:none;counter-reset:steps}.steps li{display:flex;gap:15px;align-items:baseline;border-top:1px solid var(--rule);margin:0;padding:13px 0;counter-increment:steps}.steps li:before{content:counter(steps,decimal-leading-zero);font:14px var(--mono);color:var(--dim)}
+#results a{display:block;padding:15px 0;border-top:1px solid var(--rule);text-decoration:none;font-size:15px}#results a b{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}#jump,.testbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:15px;background:var(--fog);border-radius:8px;font-size:15px}#jump button{background:var(--ink);color:white}#num{width:90px}#hint{font-size:13px;color:var(--dim)}.task-list{padding:0;list-style:none}.task-list li{border-bottom:1px solid var(--rule);padding:11px 0 11px 30px}.task-list label{cursor:pointer}.task-list input{width:18px;height:18px;min-height:0;margin:3px 12px 0 -30px;vertical-align:text-top;accent-color:#111}.task-list li:has(:checked){color:var(--dim)}
+@media(max-width:930px){main{margin:0}aside{display:none}body.open aside{display:block}body.open #shade{display:block;position:fixed;inset:0;background:#1117;z-index:4}#toggle{display:block}header input{width:auto;flex:1}header .over{display:none}}
+@media(max-width:640px){.hero{grid-template-columns:1fr}.hardware{display:none}.hero h1{font-size:48px}.hero .over{font-size:10px}.cells{grid-template-columns:1fr;gap:8px}.cells a{padding:12px 14px}.cells b{margin-bottom:2px}header{gap:7px;padding:10px 12px}header button,header input{font-size:14px;padding:5px 9px}#home,article,#results{padding:24px 16px 70px}html{font-size:15px}td,th{padding:10px 9px;font-size:14px}#DECISIONS td:nth-child(2){min-width:84px}#DECISIONS td:first-child{min-width:32px;width:32px}figure{padding:5px}}
+@media print{aside,header,#jump,.testbar,.hardware,#shade{display:none!important}main{margin:0}article,#home{padding:0;width:100%}.table,pre{overflow:visible}pre{white-space:pre-wrap}tr,li,figure{break-inside:avoid}h1,h2,h3{break-after:avoid}.hero,.hero p,.hero .over,pre{background:white;color:black}.hero{display:block;padding:0}body{font-size:10pt}td,th{min-width:0!important;font-size:9pt;padding:6px}h1{font-size:23pt}h2{font-size:16pt}}
+</style><noscript><style>article[hidden]{display:block!important}#jump,.testbar,header{display:none!important}aside{display:block;position:static;width:auto;height:auto}main{margin:0}</style></noscript></head>
+<body><aside><a class="brand" href="#home"><span class="logo">&gt;_</span>RespectOS</a><nav><div class="group">Проект</div><a href="#home"><span>00</span>Обзор</a><a href="#CONTEXT"><span>01</span>Контекст</a><a href="#DECISIONS"><span>02</span>80 решений</a><a href="#SPECIFICATION"><span>03</span>Техническое задание</a><a href="#ROADMAP"><span>04</span>План до защиты</a><div class="group">Устройство</div><a href="#ARCHITECTURE"><span>05</span>Архитектура</a><a href="#HARDWARE"><span>06</span>StickS3 и CardKB2</a><a href="#KERNEL"><span>07</span>Загрузка и ядро</a><div class="group">Программы</div><a href="#HYPE"><span>08</span>Пакет .hype</a><a href="#SDK"><span>09</span>SDK и права</a><a href="#SERVER"><span>10</span>Сервер</a><a href="#PROTOCOL"><span>11</span>Обмен данными</a><div class="group">Проверка</div><a href="#TESTS"><span>12</span>Испытания</a><a href="#DEFENSE"><span>13</span>Сценарий защиты</a><div class="group">Репозиторий</div><a href="#README_RU"><span>14</span>Указатель файлов</a><a href="#README"><span>15</span>English README</a><a href="#AGENTS"><span>16</span>Разработка</a><a href="#LICENSE"><span>17</span>MIT License</a></nav></aside><div id="shade"></div>
+<main><header><button id="toggle">Меню</button><span class="over">ОС / Лабораторная № 5</span><input id="query" type="search" placeholder="Поиск или № вопроса" aria-label="Поиск по документации"><button id="print">Печать</button></header>
+<div id="results" hidden></div>
+<article id="home" data-name="Обзор">
+<div class="hero"><div><div class="over">Проект 0.1 &nbsp; / &nbsp; M5Stack StickS3</div><h1>RespectOS</h1><p>Собственное ядро и один терминал. Первое приложение пользователь создаёт через чат.</p></div>
+<svg class="hardware" viewBox="0 0 270 190" aria-hidden="true" fill="none" stroke="#eeeeea"><rect x="14" y="39" width="233" height="118" rx="18" stroke-width="2"/><rect x="30" y="55" width="156" height="86" rx="4" fill="#efefea"/><path d="M47 78l13 11-13 11M69 101h19" stroke="#191a19" stroke-width="5"/><path d="M48 120h102" stroke="#999" stroke-width="2"/><circle cx="216" cy="99" r="15" stroke-width="2"/><circle cx="216" cy="99" r="4" fill="white"/><path d="M174 38v-4h39v4M66 158v4h40v-4" stroke-width="2"/></svg></div>
+<div class="cells"><a href="#DECISIONS"><b>80 решений ↗</b><span>Все ответы из интервью</span></a><a href="#TESTS"><b>14 проверок ↗</b><span>Журнал испытаний платы</span></a><a href="#DEFENSE"><b>25 декабря ↗</b><span>Сценарий защиты в 13 шагах</span></a></div>
+<p class="note"><strong>20 декабря 2026 года.</strong> Проектирование завершено. Документация задаёт ожидаемое поведение. Реализация и испытания ещё предстоят.</p>
+<h2>От запроса до запуска без ПК</h2>
+<ol class="steps"><li><div>StickS3 загружает ядро RespectOS и открывает терминал. Пользователь вводит «Создай калькулятор».</div></li><li><div>Сервер на ПК получает код на C, компилирует его в WebAssembly и собирает пакет <code>Calculator.hype</code>.</div></li><li><div>StickS3 проверяет пакет и запрашивает необходимые разрешения. Калькулятор запускается на устройстве.</div></li><li><div>После перезагрузки пользователь отключает сервер и повторяет вычисление. Результат должен совпасть.</div></li></ol>
+<p><a href="#ROADMAP">План до защиты</a> · <a href="#HARDWARE">Проверка ИК-пульта</a> · <a href="#CONTEXT">Как продолжить работу</a></p>
+</article>
+<article hidden id="CONTEXT" data-name="Контекст"><div class="over">Проект / 01</div><h1>RespectOS · Контекст для продолжения работы</h1>
+<p><strong>Срез на 20 декабря 2026 года. Защита 25 декабря 2026 года.</strong> Пятая лабораторная по ОС, исходная тема «Мини-ядро и собственный загрузчик». Преподаватель разрешил M5Stack StickS3 вместо x86. Название RespectOS обязательно. Завершено интервью из 80 пунктов. Этот документ описывает согласованный проект. Готовность кода и испытаний из него не следует.</p>
+<h2>Ключевой сценарий</h2>
+<p>После первого запуска мастер настраивает сеть. Единственное пользовательское приложение — двуязычный чат-терминал. Пользователь просит калькулятор, видит стадии генерации и сборки на своём ПК, разрешает установку, получает приложение и просит его изменить. Установка и обновление не требуют перепрошивки. Локальные программы должны работать без сети после перезагрузки. Без сервера доступны локальные команды.</p>
+<p>При конфликте сроков сохранять приоритеты в таком порядке.</p>
+<ol type="1">
+<li>Собственное ядро без FreeRTOS.</li>
+<li>Реальная генерация программ через ИИ.</li>
+<li>Динамическая установка и локальное выполнение.</li>
+<li>Полностью беспроводная работа.</li>
+</ol>
+<h2>Решения, которые не нужно обсуждать повторно</h2>
+<ul>
+<li>C и ассемблер Xtensa. Своя вторая стадия загрузки после неизменяемого ROM с допустимыми низкоуровневыми библиотеками. Резерв по срокам — модифицированная вторая стадия Espressif с описанием своего вклада.</li>
+<li>Модульное монолитное ядро. Одно активное ядро процессора, собственный вытесняющий планировщик, таймеры, события, очереди, учёт памяти по задачам, диагностика утечек и фрагментации. Одно активное приложение плюс фоновые службы. Предусмотреть второе ядро и HAL для будущего x86. Порт x86 сейчас не делать.</li>
+<li>Сеть — сначала попытка адаптировать драйвер Espressif к RespectOS. Допустим эксперимент с FreeRTOS только для сети на отдельном ядре. Это сложный вариант, требующий проверки. Резерв — ПК по USB. Через USB обновляется и сама прошивка. OTA не входит в план.</li>
+<li>Приложения на C. На ПК компиляция в WebAssembly. На устройстве адаптация готового интерпретатора. Согласованный резерв при срыве WASM — динамический нативный C под Xtensa, только для доверенных сборок. У такой программы нет автоматической изоляции WASM. Lua не выбрана.</li>
+<li>Контейнер <code>.hype</code> с сигнатурой <code>HYPE</code>, версией, манифестом, программой, командами и ресурсами. Разрешить обмен пакетами. Проверять совместимость, права и целостность. Лимиты памяти и времени, остановка, возврат к чату, диагностика и откат.</li>
+<li>Python + FastAPI на ПК пользователя. Один владелец, несколько устройств, подтверждение при сопряжении, автообнаружение и ручной адрес. Веб-панель для приложений, исходников, логов и настроек. Сменный провайдер ИИ. Доступ через подписку не считать подтверждённым до пробного запроса.</li>
+<li>Режимы по выбору пользователя — сразу создать и запустить, сначала уточнить и предложить установку, временно запустить с предложением сохранить. Новые права требуют отдельного согласия. Хранить на ПК историю по каждому приложению, исходники и версии. Разрешить правку исходников и повторную сборку. Отдельный публичный инструментарий ручной разработки отложен.</li>
+<li>ИИ может управлять приложениями через зарегистрированные команды, менять оболочку, темы, горячие клавиши и настройки в пределах выданных прав. У пользовательских пакетов нет права изменять ядро и драйверы.</li>
+<li>Экран 240 × 135 по умолчанию, приложения могут менять ориентацию. Чёрно-белая тема, пользовательские темы, логотип и подробный журнал загрузки. Русский и английский. CardKB2, резервный ввод через USB, браузер и кнопки. Голос — удержание кнопки, распознавание на сервере, озвучка настраивается.</li>
+<li>В первой версии данные во Flash. При нехватке места предлагать выгрузку после проверки резервной копии. Сохранять пользовательские данные. Позже — microSD и серверное хранилище.</li>
+<li>Системные команды <code>help clear echo info reboot halt color add</code> поддерживаются также с <code>/</code>. Расширенные команды начинаются с <code>/</code>. Команды для работы без сети должны выполняться локально.</li>
+<li>Публичный монорепозиторий, MIT для своего кода, README на двух языках, подробные материалы на русском, минимум комментариев на английском. Коммит после каждого проверенного компонента. Сначала собрать и запустить, затем подробно разобрать вместе с пользователем. Публикация пока не выполнялась.</li>
+</ul>
+<h2>Проверка на защите</h2>
+<p>Показать загрузку, восемь команд, вытеснение и учёт памяти. Сгенерировать и обновить калькулятор, создать змейку, перезапустить StickS3, запустить обе программы без сервера. Для тестов добавить секундомер, заметки и график. Шестой пример по возможности — ИК-пульт. Он отправляет одну проверенную команду знакомому устройству через разрешение <code>infrared</code>. Приём и обучение отложить. Заранее сгенерированные пакеты держать на ПК отдельно от чистой прошивки и обозначать как резервные.</p>
+<h2>Как возобновить работу</h2>
+<p>Открыть папку проекта и сверить фактическое состояние файлов, ветки и журнала испытаний. В исходной рабочей папке Windows методичка была в <code>ОС\Задание 5\Разбор\УСЛОВИЕ.md</code>. Не затрагивать соседние лабораторные. В комплекте документации начать с <code>README_RU.md</code>, <code>docs/DECISIONS.md</code>, <code>docs/ROADMAP.md</code> и <code>docs/TESTS.md</code>. Инструкции для агента находятся в <code>AGENTS.md</code>.</p>
+<p>Если реализации ещё нет, первый результат — журнал перехода ROM → вторая стадия → собственное ядро на реальном StickS3. Одновременно на ПК проверить минимальное приложение C → WASM и список импортов. Не отмечать готовность по макету, симулятору или успешной компиляции. После паузы обновить даты и фактические результаты, сохранив решения интервью.</p>
+</article>
+<article hidden id="DECISIONS" data-name="80 решений"><div class="over">Проект / 02</div><h1>Журнал решений · Вопросы 1–80</h1>
+<p><a href="#README_RU">К содержанию</a> · 20.12.2026 · Защита 25.12.2026</p>
+<p>Это смысловая запись ответов, включая последующие уточнения. Когда обсуждение меняло выбор, приведено итоговое решение со ссылкой на номер позднего ответа. Инженерные предложения из других документов не считаются дополнительными ответами пользователя.</p>
+<form id="jump"><label for="num">Перейти к вопросу</label> <input type="number" id="num" min="1" max="80" required placeholder="1–80"> <button>Открыть</button></form><h2>1–6. Цель и способ работы</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>№</th>
+<th>Вопрос</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr id="q1"><td><a href="#q1">1</a></td>
+<td>Результат</td>
+<td>Лабораторная с расширенными возможностями.</td>
+</tr>
+<tr id="q2"><td><a href="#q2">2</a></td>
+<td>Платформы</td>
+<td>Общая основа для нескольких архитектур. Сейчас только StickS3, см. 8.</td>
+</tr>
+<tr id="q3"><td><a href="#q3">3</a></td>
+<td>Свобода архитектуры</td>
+<td>Сохранить учебные требования, архитектуру проектировать самостоятельно.</td>
+</tr>
+<tr id="q4"><td><a href="#q4">4</a></td>
+<td>Библиотеки</td>
+<td>Использовать там, где упрощают разработку и генерацию программ. Ядро остаётся своим.</td>
+</tr>
+<tr id="q5"><td><a href="#q5">5</a></td>
+<td>Как учиться</td>
+<td>Сначала получить работающее решение, затем разбирать реализацию вместе с автором.</td>
+</tr>
+<tr id="q6"><td><a href="#q6">6</a></td>
+<td>Отступления от задания</td>
+<td>Сохранить суть собственной ОС. Замена платформы согласована, см. 66.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7–15. Платформа и возможности</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>№</th>
+<th>Вопрос</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr id="q7"><td><a href="#q7">7</a></td>
+<td>Роль ИИ</td>
+<td>Генерация исходников и устанавливаемых приложений, запрос с устройства и управление готовыми приложениями.</td>
+</tr>
+<tr id="q8"><td><a href="#q8">8</a></td>
+<td>Переносимость</td>
+<td>Сначала StickS3. Заложить границы HAL для x86. Допустимая оценка дополнительных затрат 15–25% условна.</td>
+</tr>
+<tr id="q9"><td><a href="#q9">9</a></td>
+<td>Основа ядра</td>
+<td>Собственная реализация. Уточнения в 22, 24 и 49.</td>
+</tr>
+<tr id="q10"><td><a href="#q10">10</a></td>
+<td>Интерфейс</td>
+<td>Графическая оболочка с терминалом.</td>
+</tr>
+<tr id="q11"><td><a href="#q11">11</a></td>
+<td>Многозадачность</td>
+<td>Одно активное приложение, фоновые службы.</td>
+</tr>
+<tr id="q12"><td><a href="#q12">12</a></td>
+<td>Язык приложений</td>
+<td>Предпочтение C. В 26 выбран C → WASM.</td>
+</tr>
+<tr id="q13"><td><a href="#q13">13</a></td>
+<td>Файлы</td>
+<td>Каталоги, файлы, работа с приложениями и данными.</td>
+</tr>
+<tr id="q14"><td><a href="#q14">14</a></td>
+<td>Ввод</td>
+<td>CardKB2 и голос через сервер.</td>
+</tr>
+<tr id="q15"><td><a href="#q15">15</a></td>
+<td>Автономность</td>
+<td>Загрузка, интерфейс, терминал, локальные приложения и оборудование работают без сети. Сетевые функции зависят от подключения.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>16–23. Пользовательский сценарий</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>№</th>
+<th>Вопрос</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr id="q16"><td><a href="#q16">16</a></td>
+<td>Начальный набор</td>
+<td>Единственное приложение — чат с ИИ. Даже калькулятор создаётся по просьбе.</td>
+</tr>
+<tr id="q17"><td><a href="#q17">17</a></td>
+<td>Примеры</td>
+<td>Калькулятор, змейка, диктофон, почта, по возможности браузер, фоновый снимок экрана по горячей клавише, просмотрщик фото, проводник. См. также 75.</td>
+</tr>
+<tr id="q18"><td><a href="#q18">18</a></td>
+<td>Режим создания</td>
+<td>Пользователь выбирает быстрый запуск, уточнение с установкой или временный запуск с предложением сохранить.</td>
+</tr>
+<tr id="q19"><td><a href="#q19">19</a></td>
+<td>Изменение программ</td>
+<td>Да. Доработка существующего приложения с историей и откатом.</td>
+</tr>
+<tr id="q20"><td><a href="#q20">20</a></td>
+<td>Управление</td>
+<td>Да. Реестр команд приложения обновляется при установке и замене пакета.</td>
+</tr>
+<tr id="q21"><td><a href="#q21">21</a></td>
+<td>Доступ</td>
+<td>Запрос разрешений при установке.</td>
+</tr>
+<tr id="q22"><td><a href="#q22">22</a></td>
+<td>Приоритет ядра</td>
+<td>Собственное ядро обязательно. Допустимое исключение впоследствии ограничено сетью, см. 35 и 49.</td>
+</tr>
+<tr id="q23"><td><a href="#q23">23</a></td>
+<td>Срок и горизонт</td>
+<td>Изначально около недели. Возможен перерыв примерно на полгода. Точная дата в 66.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>24–36. Инженерные решения</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>№</th>
+<th>Вопрос</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr id="q24"><td><a href="#q24">24</a></td>
+<td>Язык ядра</td>
+<td>C и ассемблер.</td>
+</tr>
+<tr id="q25"><td><a href="#q25">25</a></td>
+<td>Сеть</td>
+<td>Добиваться Wi-Fi. ПК по USB допустим в крайнем случае.</td>
+</tr>
+<tr id="q26"><td><a href="#q26">26</a></td>
+<td>Приложения</td>
+<td>Исходный C компилируется в WebAssembly.</td>
+</tr>
+<tr id="q27"><td><a href="#q27">27</a></td>
+<td>Тип ядра</td>
+<td>Модульное монолитное.</td>
+</tr>
+<tr id="q28"><td><a href="#q28">28</a></td>
+<td>Планировщик</td>
+<td>Вытесняющий, с переключением по таймеру.</td>
+</tr>
+<tr id="q29"><td><a href="#q29">29</a></td>
+<td>Процессор</td>
+<td>Старт на одном ядре процессора. Сохранить возможность работы на двух.</td>
+</tr>
+<tr id="q30"><td><a href="#q30">30</a></td>
+<td>Ошибочная программа</td>
+<td>Ограничения времени и памяти, остановка, возврат к чату, диагностика, попытка исправления, откат.</td>
+</tr>
+<tr id="q31"><td><a href="#q31">31</a></td>
+<td>Границы ИИ</td>
+<td>Разрешены приложения, службы, оболочка, сочетания клавиш и настройки. Изменения ядра и драйверов через ИИ исключены из этого механизма.</td>
+</tr>
+<tr id="q32"><td><a href="#q32">32</a></td>
+<td>Сервер</td>
+<td>На личном ПК.</td>
+</tr>
+<tr id="q33"><td><a href="#q33">33</a></td>
+<td>ИИ</td>
+<td>Провайдер заменяемый. Проверить доступные способы подключения и измерять фактические токены.</td>
+</tr>
+<tr id="q34"><td><a href="#q34">34</a></td>
+<td>Носители</td>
+<td>В архитектуре Flash, microSD и сервер. В 0.1 только встроенная Flash для локальных файлов.</td>
+</tr>
+<tr id="q35"><td><a href="#q35">35</a></td>
+<td>Приоритеты</td>
+<td>По порядку — своё ядро, генерация, динамическая установка, беспроводная работа. FreeRTOS допустима только для сети в резервной архитектуре.</td>
+</tr>
+<tr id="q36"><td><a href="#q36">36</a></td>
+<td>Имя</td>
+<td>RespectOS, по заданию.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>37–50. Работа с устройством</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>№</th>
+<th>Вопрос</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr id="q37"><td><a href="#q37">37</a></td>
+<td>Первый запуск</td>
+<td>Системный мастер подключения к Wi-Fi.</td>
+</tr>
+<tr id="q38"><td><a href="#q38">38</a></td>
+<td>Терминал</td>
+<td>Естественный язык и команды с <code>/</code>. Исключения для учебных команд в 62.</td>
+</tr>
+<tr id="q39"><td><a href="#q39">39</a></td>
+<td>Языки интерфейса</td>
+<td>Русский и английский с переключением.</td>
+</tr>
+<tr id="q40"><td><a href="#q40">40</a></td>
+<td>Ориентация</td>
+<td>Горизонтальная по умолчанию. Приложение может её изменить.</td>
+</tr>
+<tr id="q41"><td><a href="#q41">41</a></td>
+<td>Стиль</td>
+<td>Чёрно-белый минимализм и пользовательские темы.</td>
+</tr>
+<tr id="q42"><td><a href="#q42">42</a></td>
+<td>Навигация</td>
+<td>Короткое нажатие основной кнопки — системное меню, долгое — терминал. Удержание второй — голос. Esc — назад. Аварийное завершение доступно системе.</td>
+</tr>
+<tr id="q43"><td><a href="#q43">43</a></td>
+<td>Микрофон</td>
+<td>Запись только во время удержания кнопки.</td>
+</tr>
+<tr id="q44"><td><a href="#q44">44</a></td>
+<td>Озвучка</td>
+<td>Настраиваемая, включая полное отключение.</td>
+</tr>
+<tr id="q45"><td><a href="#q45">45</a></td>
+<td>Управление программами</td>
+<td>Локальные команды и запросы на естественном языке.</td>
+</tr>
+<tr id="q46"><td><a href="#q46">46</a></td>
+<td>История</td>
+<td>Хранить на сервере, отдельный контекст каждого приложения.</td>
+</tr>
+<tr id="q47"><td><a href="#q47">47</a></td>
+<td>Прогресс</td>
+<td>Показывать реальные стадии, включая повторную сборку после ошибки.</td>
+</tr>
+<tr id="q48"><td><a href="#q48">48</a></td>
+<td>Исходники</td>
+<td>Смотреть и редактировать на сервере с повторной компиляцией. Редактор на самом устройстве можно создать позже.</td>
+</tr>
+<tr id="q49"><td><a href="#q49">49</a></td>
+<td>Сеть и ядра</td>
+<td>Одно ядро → подготовка второго → собственный адаптер Wi-Fi → при необходимости эксперимент AMP с сетевой FreeRTOS → резерв USB.</td>
+</tr>
+<tr id="q50"><td><a href="#q50">50</a></td>
+<td>Публичность</td>
+<td>Открытый проект на GitHub. Это решение о формате проекта. Данные устройств и учётные данные остаются локальными.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>51–66. Сервер, пакеты и обновления</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>№</th>
+<th>Вопрос</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr id="q51"><td><a href="#q51">51</a></td>
+<td>Стек</td>
+<td>Python и FastAPI.</td>
+</tr>
+<tr id="q52"><td><a href="#q52">52</a></td>
+<td>Веб-панель</td>
+<td>Да. Сначала базовая панель, затем расширение.</td>
+</tr>
+<tr id="q53"><td><a href="#q53">53</a></td>
+<td>Обнаружение</td>
+<td>Автоматическое в локальной сети плюс ручной ввод адреса.</td>
+</tr>
+<tr id="q54"><td><a href="#q54">54</a></td>
+<td>Устройства</td>
+<td>Один владелец, несколько устройств, подтверждение сопряжения.</td>
+</tr>
+<tr id="q55"><td><a href="#q55">55</a></td>
+<td>Пакет</td>
+<td>Пользователь предложил <code>.hype</code>. Сохраняются манифест, исполняемая часть и ресурсы.</td>
+</tr>
+<tr id="q56"><td><a href="#q56">56</a></td>
+<td>Обмен</td>
+<td>Свободный экспорт и перенос пакетов между совместимыми устройствами.</td>
+</tr>
+<tr id="q57"><td><a href="#q57">57</a></td>
+<td>Разрешения</td>
+<td>Модель отдельных прав с отзывом. Личные данные приложения и базовый интерфейс доступны по умолчанию.</td>
+</tr>
+<tr id="q58"><td><a href="#q58">58</a></td>
+<td>Мало места</td>
+<td>Предложить выгрузку редко используемой программы. Нужен выбор пользователя.</td>
+</tr>
+<tr id="q59"><td><a href="#q59">59</a></td>
+<td>Версии</td>
+<td>Сохранять исходники и данные, проверять совместимость, повторно запрашивать новые права, проверять запуск и откатывать неудачную версию.</td>
+</tr>
+<tr id="q60"><td><a href="#q60">60</a></td>
+<td>Прошивка</td>
+<td>Только USB. Обновление пакетов — отдельная операция.</td>
+</tr>
+<tr id="q61"><td><a href="#q61">61</a></td>
+<td>Сбой ядра</td>
+<td>Экран Kernel Panic, диагностика, перезапуск, безопасный режим при повторных сбоях.</td>
+</tr>
+<tr id="q62"><td><a href="#q62">62</a></td>
+<td>Команды</td>
+<td>Сохранить восемь учебных команд с <code>/</code> и без него, добавить системную диагностику и управление.</td>
+</tr>
+<tr id="q63"><td><a href="#q63">63</a></td>
+<td>Память</td>
+<td>Собственный распределитель с освобождением и объединением блоков, учётом по задачам, отчётом об утечках и фрагментации.</td>
+</tr>
+<tr id="q64"><td><a href="#q64">64</a></td>
+<td>Ручная разработка</td>
+<td>Публичные SDK и консольный инструментарий для сторонних авторов отложить. Внутренний API генерации нужен сразу.</td>
+</tr>
+<tr id="q65"><td><a href="#q65">65</a></td>
+<td>Лицензия</td>
+<td>MIT для собственного кода.</td>
+</tr>
+<tr id="q66"><td><a href="#q66">66</a></td>
+<td>Защита</td>
+<td>25 декабря 2026 года. По словам студента, преподаватель согласен на StickS3.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>67–80. Реализация и приёмка</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>№</th>
+<th>Вопрос</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr id="q67"><td><a href="#q67">67</a></td>
+<td>Загрузчик</td>
+<td>Своя вторая стадия с низкоуровневыми библиотеками. При нехватке времени допустим модифицированный загрузчик Espressif.</td>
+</tr>
+<tr id="q68"><td><a href="#q68">68</a></td>
+<td>SDK</td>
+<td>Сразу графика, элементы интерфейса, ввод, время, математика, файлы, системная информация, случайные числа. Сеть по возможности. Остальные модули позже, исключение для ИК в 75.</td>
+</tr>
+<tr id="q69"><td><a href="#q69">69</a></td>
+<td>Исполнение</td>
+<td>Адаптировать готовый интерпретатор WASM.</td>
+</tr>
+<tr id="q70"><td><a href="#q70">70</a></td>
+<td>Резерв WASM</td>
+<td>Динамическая загрузка нативного C. Отдельная маркировка и иная модель доверия обязательны для честной демонстрации.</td>
+</tr>
+<tr id="q71"><td><a href="#q71">71</a></td>
+<td>Загрузка</td>
+<td>Логотип и возможность видеть подробный журнал.</td>
+</tr>
+<tr id="q72"><td><a href="#q72">72</a></td>
+<td>Информация</td>
+<td>Постраничный <code>/info</code> со статическими характеристиками и текущими данными.</td>
+</tr>
+<tr id="q73"><td><a href="#q73">73</a></td>
+<td>Резерв клавиатуры</td>
+<td>Ввод с ПК через USB и веб-панель, минимальная навигация кнопками.</td>
+</tr>
+<tr id="q74"><td><a href="#q74">74</a></td>
+<td>Резерв защиты</td>
+<td>До защиты реально сгенерировать и проверить несколько пакетов, хранить их отдельно от чистой прошивки.</td>
+</tr>
+<tr id="q75"><td><a href="#q75">75</a></td>
+<td>Тестовые приложения</td>
+<td>Калькулятор, змейка, секундомер, заметки, графики. По возможности шестой пример — ИК-пульт для показа возможностей StickS3.</td>
+</tr>
+<tr id="q76"><td><a href="#q76">76</a></td>
+<td>Комментарии</td>
+<td>Минимальные, как в промышленном проекте.</td>
+</tr>
+<tr id="q77"><td><a href="#q77">77</a></td>
+<td>Язык проекта</td>
+<td>README на русском и английском, комментарии на английском, подробные материалы на русском.</td>
+</tr>
+<tr id="q78"><td><a href="#q78">78</a></td>
+<td>Репозиторий</td>
+<td>Один репозиторий для устройства, сервера, веб-панели, тестов и документации.</td>
+</tr>
+<tr id="q79"><td><a href="#q79">79</a></td>
+<td>Git</td>
+<td>Отдельный коммит после каждого работающего компонента.</td>
+</tr>
+<tr id="q80"><td><a href="#q80">80</a></td>
+<td>Результат</td>
+<td>Согласован сценарий из 13 шагов. Полная последовательность и признаки успеха приведены в <a href="#DEFENSE">плане защиты</a>.</td>
+</tr>
+</tbody>
+</table></div>
+</article>
+<article hidden id="SPECIFICATION" data-name="Техническое задание"><div class="over">Проект / 03</div><h1>Техническое задание · RespectOS 0.1</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#DECISIONS">Решения 1–80</a> · <a href="#TESTS">Испытания</a></p>
+<p><strong>Цель к 25 декабря 2026 года</strong> — показать на M5Stack StickS3 самостоятельную загрузку и работу ядра, а затем провести приложение от запроса на русском языке до повторного запуска без компьютера. Платформа согласована. Конкретный результат приёмки определяет преподаватель.</p>
+<h2>Границы системы</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Часть</th>
+<th>Где исполняется</th>
+<th>Обязанность</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Загрузчик и ядро</td>
+<td>StickS3</td>
+<td>Передача управления, память, планирование, события, драйверы и диагностика</td>
+</tr>
+<tr class="even">
+<td>Терминал</td>
+<td>StickS3</td>
+<td>Локальные команды, отправка запросов, показ этапов и запрос прав</td>
+</tr>
+<tr class="odd">
+<td>Программа пользователя</td>
+<td>StickS3</td>
+<td>Собственная логика, работа через API, хранение локальных данных</td>
+</tr>
+<tr class="even">
+<td>Сервер</td>
+<td>ПК</td>
+<td>История, генерация, сборка, хранение версий, отдача пакетов</td>
+</tr>
+<tr class="odd">
+<td>Веб-панель</td>
+<td>Браузер</td>
+<td>Сопряжение, ввод, журнал, управление и редактирование</td>
+</tr>
+<tr class="even">
+<td>Провайдер ИИ</td>
+<td>За интерфейсом сервера</td>
+<td>Генерация и правки исходников по запросу</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Критерии готовности</h2>
+<p>В таблице указаны критерии приёмки. Фактические результаты отмечаются в <a href="#TESTS">журнале испытаний</a>.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>Проверяемое требование</th>
+<th>Наблюдаемый результат</th>
+<th>Тест</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>R01</td>
+<td>Загрузочный код</td>
+<td>Журнал различает вторую стадию и вход в собственное ядро. Карта линковки подтверждает адрес.</td>
+<td>T01</td>
+</tr>
+<tr class="even">
+<td>R02</td>
+<td>Вытеснение</td>
+<td>Счётчик второй задачи растёт, хотя первая выполняет цикл без добровольной передачи управления.</td>
+<td>T02</td>
+</tr>
+<tr class="odd">
+<td>R03</td>
+<td>Учёт памяти</td>
+<td>Можно показать владельца выделения, освобождение при остановке и состояние свободных блоков.</td>
+<td>T03</td>
+</tr>
+<tr class="even">
+<td>R04</td>
+<td>Интерфейс</td>
+<td>Из чистой прошивки открывается один терминал. Ввод доступен на устройстве или через обозначенный резерв.</td>
+<td>T04</td>
+</tr>
+<tr class="odd">
+<td>R05</td>
+<td>Команды</td>
+<td>Проходят все восемь проверок методички и отрицательные примеры.</td>
+<td>T05</td>
+</tr>
+<tr class="even">
+<td>R06</td>
+<td>Генерация</td>
+<td>Запрос даёт новый исходник и результат сборки с общим идентификатором задания.</td>
+<td>T06</td>
+</tr>
+<tr class="odd">
+<td>R07</td>
+<td>Динамическая установка</td>
+<td>Новый пакет запускается без смены прошивки. Повреждённая версия отклоняется.</td>
+<td>T07</td>
+</tr>
+<tr class="even">
+<td>R08</td>
+<td>Обновление</td>
+<td>После добавления функции сохраняются данные. Ошибка пробного запуска возвращает рабочую версию.</td>
+<td>T08</td>
+</tr>
+<tr class="odd">
+<td>R09</td>
+<td>Автономность</td>
+<td>После холодной загрузки с выключенным ПК работает установленная программа.</td>
+<td>T09</td>
+</tr>
+<tr class="even">
+<td>R10</td>
+<td>Права и лимиты</td>
+<td>Отозванная операция блокируется. Зависший модуль можно остановить, вернув управление терминалу.</td>
+<td>T10</td>
+</tr>
+<tr class="odd">
+<td>R11</td>
+<td>Транспорт</td>
+<td>Работает подтверждённое сопряжение. На защите явно указано, используется Wi-Fi или USB.</td>
+<td>T11</td>
+</tr>
+<tr class="even">
+<td>R12</td>
+<td>Файлы</td>
+<td>Заметка переживает перезагрузку. При нехватке места ОС предлагает выгрузку и ждёт решения.</td>
+<td>T12</td>
+</tr>
+<tr class="odd">
+<td>R13</td>
+<td>Восстановление</td>
+<td>При сбое ядра видна диагностика. Повторный сбой ведёт в безопасный режим.</td>
+<td>T13</td>
+</tr>
+<tr class="even">
+<td>R14</td>
+<td>Наглядная проверка устройства</td>
+<td>Дополнительное приложение по запросу управляет совместимым ИК-приёмником.</td>
+<td>T14</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Пользовательский интерфейс</h2>
+<ul>
+<li>Первый запуск предлагает сеть и сопряжение с ПК. При недоступной сети можно продолжить в локальном режиме. Подключение настраивается позднее через <code>/wifi</code>.</li>
+<li>Загрузочный логотип переключается на подробный вывод. Внешний вид по умолчанию чёрно-белый. Темы могут менять его. Базовая ориентация 240 × 135, при закрытии приложения ориентация восстанавливается.</li>
+<li>На экране помещается одна активная программа. Меню и мастер подключения входят в системную оболочку. Калькулятор, настройки в виде отдельного приложения и проводник заранее не устанавливаются.</li>
+<li>Короткое нажатие KEY1 открывает системное меню, длинное возвращает в терминал. KEY2 удерживается во время записи голоса при включённой функции. Esc возвращает на шаг назад. Системное завершение остаётся доступным даже при зависании модуля.</li>
+<li>Поддерживаются русский и английский. Локальная команда всегда имеет приоритет перед обработкой текста моделью. Настройка голосовых ответов включает отключение. Для первой защиты голос вторичен.</li>
+</ul>
+<h2>Локальные команды</h2>
+<p>Восемь учебных имён принимаются с начальным <code>/</code> или без него. Остальные команды требуют <code>/</code>. Распознаётся полное первое слово. Строка <code>addition</code> не вызывает <code>add</code>. Неизвестная команда с <code>/</code> возвращает локальную ошибку. Произвольный текст без сети остаётся в терминале с объяснением причины.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Команда</th>
+<th>Поведение и проверка</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>help</code></td>
+<td>Справка по доступным командам, включая <code>add</code> и <code>color</code></td>
+</tr>
+<tr class="even">
+<td><code>clear</code></td>
+<td>Очистить вывод и снова показать приглашение</td>
+</tr>
+<tr class="odd">
+<td><code>echo hello</code></td>
+<td>Вывести <code>hello</code>, сохраняя текст аргумента</td>
+</tr>
+<tr class="even">
+<td><code>info</code></td>
+<td>Постранично вывести версию, платформу, частоту, активные ядра, память, файловую систему, среду исполнения, задачи, время работы, заряд и связь. Недоступные поля помечать явно.</td>
+</tr>
+<tr class="odd">
+<td><code>reboot</code></td>
+<td>Сохранить ожидающие записи и перезагрузить устройство</td>
+</tr>
+<tr class="even">
+<td><code>halt</code></td>
+<td>Остановить обычную работу и показать, как возобновить её аппаратным сбросом. Не обещать аппаратное отключение питания.</td>
+</tr>
+<tr class="odd">
+<td><code>color 10</code></td>
+<td>Поддержать 0–15. Для 0 обеспечить контраст фона. <code>color 15</code> допустимо, <code>color 99</code> и неверный ввод дают ошибку.</td>
+</tr>
+<tr class="even">
+<td><code>add 6 7</code></td>
+<td>Вывести <code>13</code>. Использовать общий строгий разбор десятичных чисел, обнаруживать неверные аргументы и переполнение.</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Назначение</th>
+<th>Дополнительные команды</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Пакеты</td>
+<td><code>/apps</code>, <code>/run</code>, <code>/stop</code>, <code>/remove</code>, <code>/update</code>, <code>/rollback</code>, <code>/info &lt;id&gt;</code></td>
+</tr>
+<tr class="even">
+<td>Ядро</td>
+<td><code>/ps</code>, <code>/kill</code>, <code>/mem</code>, <code>/cpu</code>, <code>/uptime</code>, <code>/logs</code></td>
+</tr>
+<tr class="odd">
+<td>Файлы и устройство</td>
+<td><code>/ls</code>, <code>/cat</code>, <code>/wifi</code>, <code>/battery</code>, <code>/version</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Команды завершения не должны лишать систему рабочего терминала, задач ядра или аварийного выхода. Смена цвета в терминале не изменяет постоянную тему.</p>
+<h2>Следующие версии</h2>
+<p>Перенос на x86, многоядерное планирование, расширение хранилища, публичный инструментарий разработчика, развитая подсистема голосового управления и произвольные драйверы не входят в обязательную приёмку 0.1. Идеи почтового клиента, просмотрщика, диктофона, снимков экрана и браузера сохраняются в <a href="#DECISIONS">журнале решений</a>.</p>
+</article>
+<article hidden id="ROADMAP" data-name="План до защиты"><div class="over">Проект / 04</div><h1>План до защиты · 20–25 декабря 2026 года</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#TESTS">Проверки</a> · <a href="#DEFENSE">Защита</a></p>
+<p>План составлен 20 декабря. Все результаты ниже предстоит получить. Пять календарных дат до защиты включают оставшуюся часть 20 декабря. Это напряжённый график. Главные риски — перенос драйверов без FreeRTOS и запуск готового интерпретатора на собственном ядре.</p>
+<h2>Очерёдность</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Дата</th>
+<th>На устройстве</th>
+<th>На ПК</th>
+<th>Условие перехода</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>20 декабря</td>
+<td>Зафиксировать модель платы, проверить USB, собрать минимальный загрузочный путь и раннюю метку ядра</td>
+<td>Проверить компилятор C → WASM, собрать один минимальный модуль, проверить доступ к модели</td>
+<td>Есть журнал или точно локализованная ошибка загрузки. На ПК известен список импортов и рабочий способ генерации.</td>
+</tr>
+<tr class="even">
+<td>21 декабря</td>
+<td>Таймер, два стека, вытеснение, память, вывод на экран и ввод</td>
+<td>Разобрать зависимости выбранного интерпретатора и сетевого адаптера. Подготовить тестовый пакет и повреждённый экземпляр.</td>
+<td>Счётчики двух задач растут. Видно приглашение, проверен путь передачи данных.</td>
+</tr>
+<tr class="odd">
+<td>22 декабря</td>
+<td>Установить минимальный пакет, запустить его, сохранить во Flash и перезагрузить</td>
+<td>Подключить сборщик и генерацию к FastAPI, показать этапы в панели. Проверить обработку неверного импорта.</td>
+<td>Приложение выполняет расчёт на устройстве. Статус транспорта и среды исполнения известен.</td>
+</tr>
+<tr class="even">
+<td>23 декабря</td>
+<td>Проверить локальные команды, права, отзыв, обновление и откат, работу без сети</td>
+<td>Сгенерировать и изменить калькулятор. Подготовить змейку и другие тестовые пакеты, сохранить исходники.</td>
+<td>Пользовательский запрос проходит весь путь до автономного запуска.</td>
+</tr>
+<tr class="odd">
+<td>24 декабря</td>
+<td>Проверить стабильный образ, аварийное завершение, резерв связи. При запасе времени испытать ИК.</td>
+<td>Подготовить архив проверенной сборки, журналы, резервные пакеты и провести репетицию</td>
+<td>Два последовательных показа с холодного старта. Зафиксированы реальные ограничения.</td>
+</tr>
+<tr class="even">
+<td>25 декабря</td>
+<td>Демонстрация по согласованному сценарию</td>
+<td>Иметь рабочий сервер и проверенные пакеты без зависимости от внешней сети</td>
+<td>Не объявлять непроверенные возможности реализованными.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Где остановить неудачную попытку</h2>
+<p>Ниже — предлагаемые точки принятия решения. Это границы рабочего плана, их можно пересмотреть по фактическим результатам.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Проблема</th>
+<th>К какому сроку нужна ясность</th>
+<th>Резерв и его цена</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Своя вторая стадия не передаёт управление</td>
+<td>Начало 21 декабря</td>
+<td>Использовать модифицированную стадию Espressif, показать собственные изменения и адрес перехода</td>
+</tr>
+<tr class="even">
+<td>WASM на плате блокируется из-за зависимостей</td>
+<td>22 декабря</td>
+<td>Проверить динамический нативный C. Нужен действительно работающий загрузчик для Xtensa. Выдавать его за изолированное выполнение нельзя.</td>
+</tr>
+<tr class="odd">
+<td>Сеть задерживает ядро</td>
+<td>22 декабря</td>
+<td>После проверки прямой адаптации оценить AMP. Если границы двух систем не подтверждены, зафиксировать USB как демонстрационный канал.</td>
+</tr>
+<tr class="even">
+<td>Внешняя модель недоступна</td>
+<td>Первая проверка 20 декабря, повтор 24 декабря</td>
+<td>Сохранённые приложения показывают установку и автономность, но не живую генерацию.</td>
+</tr>
+<tr class="odd">
+<td>Не готовы клавиатура и голос</td>
+<td>До репетиции</td>
+<td>Показать ввод через USB или веб-панель, кнопками обеспечить возврат из приложения</td>
+</tr>
+<tr class="even">
+<td>ИК, голос или оформление занимают время базового сценария</td>
+<td>24 декабря</td>
+<td>Перенести дополнительный эффект после защиты и сохранить исходники эксперимента отдельно</td>
+</tr>
+</tbody>
+</table></div>
+<p>Если оба варианта исполнения модулей не готовы, демонстрировать только подтверждённые части. Предустановленный калькулятор не выполняет критерий динамической установки.</p>
+<h2>Контроль версий</h2>
+<p>После каждого работающего компонента — атомарный коммит с проверкой, описанием задействованной платы и наблюдаемым результатом. Стабильную демонстрацию отметить тегом после репетиции. В публичный репозиторий не добавлять секреты, историю пользователя, сетевые ключи и дампы с личными данными.</p>
+<h2>После перерыва</h2>
+<p>Сверить последние коммиты и <a href="#TESTS">журнал испытаний</a>, восстановить версии инструментария, повторить запуск известного пакета. Затем вернуться к беспроводной автономности, голосу и расширениям, подготовке SDK для сторонних авторов, внешнему хранилищу и x86. Порядок уточнить по реальным узким местам.</p>
+</article>
+<article hidden id="ARCHITECTURE" data-name="Архитектура"><div class="over">Устройство / 05</div><h1>Архитектура RespectOS</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#SPECIFICATION">Техническое задание</a> · <a href="#PROTOCOL">Протокол</a></p>
+<p>Сервер создаёт и собирает приложение. За запуск, доступ к оборудованию и остановку отвечает StickS3. Самостоятельность устройства проверяется отключением сервера после установки.</p>
+<h2>Выполнение запроса</h2>
+<figure><svg width="363pt" height="539pt"
+ viewBox="0.00 0.00 363.23 538.60" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" transform="scale(1 1) rotate(0) translate(10.8 527.8)">
+<title>G</title>
+<!-- a -->
+<g class="node">
+<title>a</title>
+<path fill="#ffffff" stroke="#808381" d="M169.63,-517C169.63,-517 111.63,-517 111.63,-517 105.63,-517 99.63,-511 99.63,-505 99.63,-505 99.63,-493 99.63,-493 99.63,-487 105.63,-481 111.63,-481 111.63,-481 169.63,-481 169.63,-481 175.63,-481 181.63,-487 181.63,-493 181.63,-493 181.63,-505 181.63,-505 181.63,-511 175.63,-517 169.63,-517"/>
+<text text-anchor="middle" x="140.63" y="-495.9" font-family="DejaVu Sans" font-size="12.00">Терминал</text>
+</g>
+<!-- b -->
+<g class="node">
+<title>b</title>
+<path fill="#ffffff" stroke="#808381" d="M128.73,-452.48C128.73,-452.48 11.77,-437.52 11.77,-437.52 5.82,-436.76 5.82,-435.24 11.77,-434.48 11.77,-434.48 128.73,-419.52 128.73,-419.52 134.68,-418.76 146.58,-418.76 152.53,-419.52 152.53,-419.52 269.49,-434.48 269.49,-434.48 275.44,-435.24 275.44,-436.76 269.49,-437.52 269.49,-437.52 152.53,-452.48 152.53,-452.48 146.58,-453.24 134.68,-453.24 128.73,-452.48"/>
+<text text-anchor="middle" x="140.63" y="-432.9" font-family="DejaVu Sans" font-size="12.00">Локальная команда?</text>
+</g>
+<!-- a&#45;&gt;b -->
+<g class="edge">
+<title>a&#45;&gt;b</title>
+<path fill="none" stroke="#777877" d="M140.63,-480.68C140.63,-474.58 140.63,-467.6 140.63,-461.04"/>
+<polygon fill="#777877" stroke="#777877" points="142.94,-460.75 140.63,-454.15 138.32,-460.75 142.94,-460.75"/>
+</g>
+<!-- c -->
+<g class="node">
+<title>c</title>
+<path fill="#ffffff" stroke="#808381" d="M158.13,-381C158.13,-381 79.13,-381 79.13,-381 73.13,-381 67.13,-375 67.13,-369 67.13,-369 67.13,-357 67.13,-357 67.13,-351 73.13,-345 79.13,-345 79.13,-345 158.13,-345 158.13,-345 164.13,-345 170.13,-351 170.13,-357 170.13,-357 170.13,-369 170.13,-369 170.13,-375 164.13,-381 158.13,-381"/>
+<text text-anchor="middle" x="118.63" y="-359.9" font-family="DejaVu Sans" font-size="12.00">Служба ядра</text>
+</g>
+<!-- b&#45;&gt;c -->
+<g class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#777877" d="M135.53,-418.53C132.7,-409.39 129.12,-397.86 125.99,-387.76"/>
+<polygon fill="#777877" stroke="#777877" points="128.17,-386.99 124.01,-381.37 123.76,-388.36 128.17,-386.99"/>
+<text text-anchor="middle" x="140.13" y="-397" font-family="DejaVu Sans" font-size="10.00"> Да</text>
+</g>
+<!-- d -->
+<g class="node">
+<title>d</title>
+<path fill="#ffffff" stroke="#808381" d="M309.13,-381C309.13,-381 204.13,-381 204.13,-381 198.13,-381 192.13,-375 192.13,-369 192.13,-369 192.13,-357 192.13,-357 192.13,-351 198.13,-345 204.13,-345 204.13,-345 309.13,-345 309.13,-345 315.13,-345 321.13,-351 321.13,-357 321.13,-357 321.13,-369 321.13,-369 321.13,-375 315.13,-381 309.13,-381"/>
+<text text-anchor="middle" x="256.63" y="-359.9" font-family="DejaVu Sans" font-size="12.00">ПК · Генерация C</text>
+</g>
+<!-- b&#45;&gt;d -->
+<g class="edge">
+<title>b&#45;&gt;d</title>
+<path fill="none" stroke="#777877" d="M163.83,-420.8C180.72,-410.46 203.87,-396.29 222.83,-384.69"/>
+<polygon fill="#777877" stroke="#777877" points="224.14,-386.6 228.56,-381.18 221.73,-382.66 224.14,-386.6"/>
+<text text-anchor="middle" x="217.13" y="-397" font-family="DejaVu Sans" font-size="10.00"> Нет</text>
+</g>
+<!-- e -->
+<g class="node">
+<title>e</title>
+<path fill="#ffffff" stroke="#808381" d="M236.13,-318C236.13,-318 119.13,-318 119.13,-318 113.13,-318 107.13,-312 107.13,-306 107.13,-306 107.13,-294 107.13,-294 107.13,-288 113.13,-282 119.13,-282 119.13,-282 236.13,-282 236.13,-282 242.13,-282 248.13,-288 248.13,-294 248.13,-294 248.13,-306 248.13,-306 248.13,-312 242.13,-318 236.13,-318"/>
+<text text-anchor="middle" x="177.63" y="-296.9" font-family="DejaVu Sans" font-size="12.00">Проверка и сборка</text>
+</g>
+<!-- d&#45;&gt;e -->
+<g class="edge">
+<title>d&#45;&gt;e</title>
+<path fill="none" stroke="#777877" d="M234.2,-344.68C225.2,-337.73 214.74,-329.65 205.28,-322.35"/>
+<polygon fill="#777877" stroke="#777877" points="206.48,-320.35 199.84,-318.15 203.65,-324.01 206.48,-320.35"/>
+</g>
+<!-- g -->
+<g class="node">
+<title>g</title>
+<path fill="#ffffff" stroke="#808381" d="M329.63,-245C329.63,-245 251.63,-245 251.63,-245 245.63,-245 239.63,-239 239.63,-233 239.63,-233 239.63,-221 239.63,-221 239.63,-215 245.63,-209 251.63,-209 251.63,-209 329.63,-209 329.63,-209 335.63,-209 341.63,-215 341.63,-221 341.63,-221 341.63,-233 341.63,-233 341.63,-239 335.63,-245 329.63,-245"/>
+<text text-anchor="middle" x="290.63" y="-223.9" font-family="DejaVu Sans" font-size="12.00">Диагностика</text>
+</g>
+<!-- e&#45;&gt;g -->
+<g class="edge">
+<title>e&#45;&gt;g</title>
+<path fill="none" stroke="#777877" d="M197.85,-281.87C207.46,-274.11 219.3,-265.12 230.63,-258 235.92,-254.68 241.62,-251.43 247.34,-248.38"/>
+<polygon fill="#777877" stroke="#777877" points="248.74,-250.25 253.52,-245.14 246.6,-246.15 248.74,-250.25"/>
+<text text-anchor="middle" x="253.13" y="-261" font-family="DejaVu Sans" font-size="10.00"> Ошибка</text>
+</g>
+<!-- h -->
+<g class="node">
+<title>h</title>
+<path fill="#ffffff" stroke="#808381" d="M204.63,-245C204.63,-245 134.63,-245 134.63,-245 128.63,-245 122.63,-239 122.63,-233 122.63,-233 122.63,-221 122.63,-221 122.63,-215 128.63,-209 134.63,-209 134.63,-209 204.63,-209 204.63,-209 210.63,-209 216.63,-215 216.63,-221 216.63,-221 216.63,-233 216.63,-233 216.63,-239 210.63,-245 204.63,-245"/>
+<text text-anchor="middle" x="169.63" y="-223.9" font-family="DejaVu Sans" font-size="12.00">Пакет HYPE</text>
+</g>
+<!-- e&#45;&gt;h -->
+<g class="edge">
+<title>e&#45;&gt;h</title>
+<path fill="none" stroke="#777877" d="M172.2,-281.7C171.13,-277.58 170.18,-273.17 169.63,-269 168.92,-263.54 168.63,-257.64 168.59,-252.06"/>
+<polygon fill="#777877" stroke="#777877" points="170.9,-251.84 168.64,-245.22 166.28,-251.8 170.9,-251.84"/>
+<text text-anchor="middle" x="186.63" y="-261" font-family="DejaVu Sans" font-size="10.00"> Успех</text>
+</g>
+<!-- g&#45;&gt;d -->
+<g class="edge">
+<title>g&#45;&gt;d</title>
+<path fill="none" stroke="#777877" d="M286.27,-245.18C280.26,-268.86 269.41,-311.64 262.64,-338.34"/>
+<polygon fill="#777877" stroke="#777877" points="260.39,-337.79 261.01,-344.76 264.87,-338.93 260.39,-337.79"/>
+<text text-anchor="middle" x="297.13" y="-297.5" font-family="DejaVu Sans" font-size="10.00"> Повтор</text>
+</g>
+<!-- i -->
+<g class="node">
+<title>i</title>
+<path fill="#ffffff" stroke="#808381" d="M231.13,-182C231.13,-182 108.13,-182 108.13,-182 102.13,-182 96.13,-176 96.13,-170 96.13,-170 96.13,-158 96.13,-158 96.13,-152 102.13,-146 108.13,-146 108.13,-146 231.13,-146 231.13,-146 237.13,-146 243.13,-152 243.13,-158 243.13,-158 243.13,-170 243.13,-170 243.13,-176 237.13,-182 231.13,-182"/>
+<text text-anchor="middle" x="169.63" y="-160.9" font-family="DejaVu Sans" font-size="12.00">Проверка на StickS3</text>
+</g>
+<!-- h&#45;&gt;i -->
+<g class="edge">
+<title>h&#45;&gt;i</title>
+<path fill="none" stroke="#777877" d="M169.63,-208.68C169.63,-202.58 169.63,-195.6 169.63,-189.04"/>
+<polygon fill="#777877" stroke="#777877" points="171.94,-188.75 169.63,-182.15 167.32,-188.75 171.94,-188.75"/>
+</g>
+<!-- j -->
+<g class="node">
+<title>j</title>
+<path fill="#ffffff" stroke="#808381" d="M201.13,-36C201.13,-36 100.13,-36 100.13,-36 94.13,-36 88.13,-30 88.13,-24 88.13,-24 88.13,-12 88.13,-12 88.13,-6 94.13,0 100.13,0 100.13,0 201.13,0 201.13,0 207.13,0 213.13,-6 213.13,-12 213.13,-12 213.13,-24 213.13,-24 213.13,-30 207.13,-36 201.13,-36"/>
+<text text-anchor="middle" x="150.63" y="-14.9" font-family="DejaVu Sans" font-size="12.00">Прежняя версия</text>
+</g>
+<!-- i&#45;&gt;j -->
+<g class="edge">
+<title>i&#45;&gt;j</title>
+<path fill="none" stroke="#777877" d="M167,-145.99C165.38,-135.37 163.31,-121.4 161.63,-109 158.62,-86.69 155.54,-61.22 153.41,-43.08"/>
+<polygon fill="#777877" stroke="#777877" points="155.67,-42.56 152.61,-36.27 151.08,-43.09 155.67,-42.56"/>
+<text text-anchor="middle" x="178.63" y="-88.5" font-family="DejaVu Sans" font-size="10.00"> Отказ</text>
+</g>
+<!-- k -->
+<g class="node">
+<title>k</title>
+<path fill="#ffffff" stroke="#808381" d="M318.13,-109C318.13,-109 219.13,-109 219.13,-109 213.13,-109 207.13,-103 207.13,-97 207.13,-97 207.13,-85 207.13,-85 207.13,-79 213.13,-73 219.13,-73 219.13,-73 318.13,-73 318.13,-73 324.13,-73 330.13,-79 330.13,-85 330.13,-85 330.13,-97 330.13,-97 330.13,-103 324.13,-109 318.13,-109"/>
+<text text-anchor="middle" x="268.63" y="-87.9" font-family="DejaVu Sans" font-size="12.00">Пробный запуск</text>
+</g>
+<!-- i&#45;&gt;k -->
+<g class="edge">
+<title>i&#45;&gt;k</title>
+<path fill="none" stroke="#777877" d="M193.34,-145.99C207.08,-136.14 224.49,-123.66 239.11,-113.17"/>
+<polygon fill="#777877" stroke="#777877" points="240.75,-114.84 244.77,-109.11 238.06,-111.08 240.75,-114.84"/>
+<text text-anchor="middle" x="256.13" y="-125" font-family="DejaVu Sans" font-size="10.00"> Разрешено</text>
+</g>
+<!-- k&#45;&gt;j -->
+<g class="edge">
+<title>k&#45;&gt;j</title>
+<path fill="none" stroke="#777877" d="M240.37,-72.99C223.71,-62.97 202.51,-50.21 184.9,-39.62"/>
+<polygon fill="#777877" stroke="#777877" points="185.92,-37.54 179.07,-36.11 183.54,-41.5 185.92,-37.54"/>
+<text text-anchor="middle" x="232.13" y="-52" font-family="DejaVu Sans" font-size="10.00"> Сбой</text>
+</g>
+<!-- l -->
+<g class="node">
+<title>l</title>
+<path fill="#151515" stroke="#808381" d="M329.63,-36C329.63,-36 247.63,-36 247.63,-36 241.63,-36 235.63,-30 235.63,-24 235.63,-24 235.63,-12 235.63,-12 235.63,-6 241.63,0 247.63,0 247.63,0 329.63,0 329.63,0 335.63,0 341.63,-6 341.63,-12 341.63,-12 341.63,-24 341.63,-24 341.63,-30 335.63,-36 329.63,-36"/>
+<text text-anchor="middle" x="288.63" y="-14.9" font-family="DejaVu Sans" font-size="12.00" fill="white">Новая версия</text>
+</g>
+<!-- k&#45;&gt;l -->
+<g class="edge">
+<title>k&#45;&gt;l</title>
+<path fill="none" stroke="#777877" d="M273.47,-72.81C276.03,-63.74 279.2,-52.48 281.98,-42.6"/>
+<polygon fill="#777877" stroke="#777877" points="284.27,-43.01 283.83,-36.03 279.82,-41.76 284.27,-43.01"/>
+<text text-anchor="middle" x="297.63" y="-52" font-family="DejaVu Sans" font-size="10.00"> Успех</text>
+</g>
+</g>
+</svg>
+</figure>
+<h2>Границы модулей в одном репозитории</h2>
+<p>Ниже приведена планируемая структура. В архив входят документы и лицензия. Каталоги реализации появятся по мере разработки.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Путь</th>
+<th>Содержимое</th>
+<th>Зависимости и границы</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>bootloader/</code></td>
+<td>Вторая стадия и описание формата образа</td>
+<td>Только ранний доступ к плате и образу</td>
+</tr>
+<tr class="even">
+<td><code>arch/xtensa/</code></td>
+<td>Регистры, векторы, переключение контекста</td>
+<td>Реализует интерфейс CPU. <code>arch/x86/</code> появится при переносе.</td>
+</tr>
+<tr class="odd">
+<td><code>hal/</code></td>
+<td>Интерфейсы CPU, времени, дисплея, ввода, памяти и носителя</td>
+<td>Здесь заканчиваются особенности архитектуры</td>
+</tr>
+<tr class="even">
+<td><code>drivers/</code></td>
+<td>StickS3, SPI, I²C, кнопки, дисплей, транспорт, RMT</td>
+<td>Не вызывают генератор и не знают формат диалога</td>
+</tr>
+<tr class="odd">
+<td><code>kernel/</code></td>
+<td>Планировщик, прерывания, распределитель, очереди, события, системные вызовы</td>
+<td>Работает через HAL, не содержит пинов платы</td>
+</tr>
+<tr class="even">
+<td><code>filesystem/</code></td>
+<td>Встроенная Flash, пользовательские каталоги, транзакции обновления</td>
+<td>Проверка путей и прав перед доступом к данным</td>
+</tr>
+<tr class="odd">
+<td><code>graphics/</code></td>
+<td>Текст, шрифты, графические примитивы, виджеты</td>
+<td>Ориентация и размеры берутся из HAL</td>
+</tr>
+<tr class="even">
+<td><code>runtime/</code></td>
+<td>Интерпретатор WASM, лимиты, входы модулей и проверка импортов</td>
+<td>Доступ к ОС только через типизированные операции SDK</td>
+</tr>
+<tr class="odd">
+<td><code>shell/</code></td>
+<td>Чат, мастер подключения, команды, подтверждение прав</td>
+<td>Должен быть доступен после падения приложения</td>
+</tr>
+<tr class="even">
+<td><code>sdk/</code></td>
+<td>Заголовки C, перечень импортов, версия ABI, примеры</td>
+<td>Общий источник описаний для сервера и устройства</td>
+</tr>
+<tr class="odd">
+<td><code>server/</code></td>
+<td>FastAPI, модели, проверка и компиляция, хранилище</td>
+<td>Работает при нескольких сопряжённых устройствах</td>
+</tr>
+<tr class="even">
+<td><code>web/</code></td>
+<td>Веб-панель</td>
+<td>Общается с локальным сервером, не хранит ключи моделей</td>
+</tr>
+<tr class="odd">
+<td><code>tests/</code> и <code>tools/</code></td>
+<td>Наборы проверок, упаковка и сборка</td>
+<td>Измерения на устройстве отмечаются отдельно от проверок на ПК</td>
+</tr>
+<tr class="even">
+<td><code>docs/</code></td>
+<td>Решения, спецификации, журнал тестов, подготовка к защите</td>
+<td>Обновлять вместе с изменением поведения</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Что останется общим для x86</h2>
+<p>Вынести за интерфейсы настройку процессора и прерываний, таймер, адреса памяти, вывод пикселей, получение событий и блочное хранилище. Код приложения не должен знать GPIO, адрес видеопамяти или частоту CPU. Контракт событий, структура пакетов, большая часть планировщика и правила разрешений могут использоваться повторно. Один и тот же WASM-модуль требует совместимых импортов и ресурсов. Нативный бинарник Xtensa на x86 придётся пересобрать.</p>
+<h2>Сеть и распределение ядер</h2>
+<ol type="1">
+<li>Начать с одного активного процессорного ядра. Сначала проверить таймер и вытеснение. Не закладывать в код приложений выбор CPU.</li>
+<li>Для Wi-Fi исследовать, какие операции ОС требует выбранная версия драйвера Espressif. Проверить реальные зависимости от очередей, таймеров, памяти, сетевого стека и событий. Одной подмены имени функции недостаточно.</li>
+<li>Если прямой адаптер не проходит проверку, оценить AMP. Отдельный сетевой CPU с FreeRTOS допустим только при доказанном разделении памяти, прерываний, старта, сторожевых таймеров и операций с Flash. Обычное закрепление задачи за CPU такой изоляции не даёт.</li>
+<li>Резервный USB-канал использует тот же прикладной протокол. Допустимо заранее проверить его для диагностики и тестов. При проводной демонстрации честно назвать транспорт.</li>
+</ol>
+<p>Точное преимущество второго ядра в процентах не измерено. Для сравнения прогнать одинаковый сценарий с активной сетью, измерить задержку ввода, пропуски кадров, время скачивания пакета и свободную память. Сравнить медиану и худшие задержки на одинаковых сборках.</p>
+<h2>Внешние компоненты</h2>
+<p><a href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/startup.html">Описание запуска ESP32-S3</a>, <a href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/performance/speed.html">задачи штатного ESP-IDF</a> и <a href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/usb-serial-jtag-console.html">USB Serial/JTAG</a> служат ориентирами для адаптации. Примеры для ESP-IDF не подтверждают работоспособность конкретного драйвера в собственном ядре.</p>
+</article>
+<article hidden id="HARDWARE" data-name="StickS3 и CardKB2"><div class="over">Устройство / 06</div><h1>StickS3 и CardKB2 · Проверка платы</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#KERNEL">Ядро</a> · <a href="#TESTS">Испытания</a></p>
+<p>Плата — именно <strong>M5Stack StickS3</strong>, ESP32-S3-PICO-1-N8R8. Два ядра Xtensa LX7 до 240 МГц. Flash 8 МБ, Octal PSRAM 8 МБ. Это разные виды памяти. PSRAM нельзя прибавлять к месту для хранения приложений. Размер области файлов определяется таблицей разделов прошивки.</p>
+<h2>Сигналы по документации M5Stack</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Узел</th>
+<th>Контакты со стороны StickS3</th>
+<th>Первая проверка</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>LCD ST7789P3</td>
+<td>MOSI 39, SCK 40, RS 45, CS 41, RST 21, BL 38</td>
+<td>Заливка, рамка и разные метки во всех углах. Проверить смещение и поворот 135 × 240 → 240 × 135.</td>
+</tr>
+<tr class="even">
+<td>Кнопки</td>
+<td>KEY1 GPIO11, KEY2 GPIO12</td>
+<td>Одно короткое и одно длинное нажатие. Исключить повторное срабатывание.</td>
+</tr>
+<tr class="odd">
+<td>Внешний порт HY2.0-4P</td>
+<td>Чёрный GND, красный 5 В, жёлтый GPIO9, белый GPIO10</td>
+<td>В режиме I²C CardKB2 жёлтый — SDA, белый — SCL.</td>
+</tr>
+<tr class="even">
+<td>Внутренняя шина</td>
+<td>SDA 47, SCL 48</td>
+<td>Контроллер питания M5PM1 по адресу 0x6E и BMI270 по 0x68. Это другая шина.</td>
+</tr>
+<tr class="odd">
+<td>ИК</td>
+<td>GPIO46 передаёт, GPIO42 принимает</td>
+<td>Передача одной заранее проверенной команды с правом <code>infrared</code>.</td>
+</tr>
+<tr class="even">
+<td>Аудио</td>
+<td>ES8311 по 0x18, I²S. MCLK 18, DOUT 14, BCLK 17, LRCK 15, DIN 16</td>
+<td>Проверять отдельно после основной демонстрации.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Питание.</strong> Собственное ядро не получает автоматически настройки M5Unified. Проверить управление <code>EXT_5V_EN</code> для Grove и ИК. Когда выход 5 В включён, производитель разрешает внешнее питание через USB или вход 5VIN. Нельзя одновременно подавать внешние 5 В в Grove или EXT_5V при активном выходе. Подключать CardKB2 как периферию согласно руководству. Перед изменением питания сверить <a href="https://docs.m5stack.com/en/core/StickS3">схему и памятку M5Stack</a>.</p>
+<h2>Ввод с CardKB2</h2>
+<ol type="1">
+<li>Выбрать I²C сочетанием <code>Fn + Sym + 1</code>. Подтверждение — одна белая вспышка. Выбранный режим сохраняется.</li>
+<li>Проверить адрес <code>0x5F</code>, частоту 100 кГц и прямое чтение одного байта. Ноль означает, что символа нет. Не добавлять нулевые байты в строку.</li>
+<li>Проверить букву, цифру, пробел, Backspace, Enter и <code>Fn + 1</code> для Esc. Символы <code>/</code> и <code>+</code> нужны для приёмки. Не считать, что I²C передаёт все независимые события отпускания клавиш.</li>
+<li>По I²C приходят ASCII-коды. Русская раскладка требует преобразования позиции клавиши в символ терминала, UTF-8 и кириллических глифов. Отдельно назначить недостающие символы. Удалять целый символ, не отдельный байт.</li>
+<li>Если клавиатуры нет, проверить тот же редактор строки через USB и веб-панель. Доступ к системному меню и аварийному завершению оставить на встроенных кнопках.</li>
+</ol>
+<h2>Шестое приложение — ИК-пульт</h2>
+<p><strong>Минимальный показ.</strong> Выбрать собственный совместимый приёмник и одну безопасную видимую функцию, например переключение индикации. Заранее подтвердить протокол и код именно для этого устройства. Если подходит NEC, начать с одной команды NEC. Универсального кода для любого телевизора нет.</p>
+<ul>
+<li>Реализовать узкую системную операцию передачи известного профиля через RMT. Временные интервалы задаёт драйвер. Пакету <code>Remote.hype</code> достаточно кнопки и вызова API.</li>
+<li>Установить пакет из чата. При отказе в праве <code>infrared</code> передача не начинается. При разрешении одно нажатие вызывает одно действие на приёмнике. После перезагрузки проверить без ПК.</li>
+<li>Если нет проверенной цели, показать результат на согласованном тестовом ИК-приёмнике. Светодиод в кадре камеры не подтверждает корректность команды.</li>
+</ul>
+<p><strong>Обучение от пульта — отдельный этап.</strong> M5Stack требует приёма через RMT, отключения усилителя динамика на время приёма и расстояния от передатчика не менее 30 см. Сохранить предыдущее состояние аудио и восстановить его после выхода. Для базового показа хватит передачи.</p>
+<h2>Первичные источники</h2>
+<ul>
+<li><a href="https://docs.m5stack.com/en/core/StickS3">StickS3, разделы Notice, Specifications и PinMap</a></li>
+<li><a href="https://docs.m5stack.com/en/unit/Unit_CardKB2">CardKB2, режимы и разъём</a></li>
+<li><a href="https://m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1225/Unit_CardKB2_User_Manual_EN.pdf">Руководство CardKB2, таблица клавиш и I²C, страницы 3–5 PDF</a></li>
+<li><a href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/rmt.html">Espressif, RMT на ESP32-S3</a></li>
+</ul>
+<p>Пины и режимы сверены с документацией. Проверка конкретной платы и доступности функций без FreeRTOS ещё предстоит.</p>
+</article>
+<article hidden id="KERNEL" data-name="Загрузка и ядро"><div class="over">Устройство / 07</div><h1>Загрузчик и ядро</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#HARDWARE">Распиновка</a> · <a href="#DEFENSE">Как показать результат</a></p>
+<h2>1. Граница собственного кода</h2>
+<p>После сброса работает неизменяемый ROM ESP32-S3. При обычной загрузке из Flash он загружает вторую стадию. В стандартной схеме Espressif она размещается по смещению 0x0 во Flash. Смещение образа во Flash и адрес исполнения в памяти — разные величины.</p>
+<p><strong>Цель</strong> — собственная вторая стадия на C с минимальным архитектурным кодом и необходимыми низкоуровневыми библиотеками. <strong>Резерв</strong> — модифицированная вторая стадия Espressif с конкретным перечнем изменений и сохранением лицензий. В обоих случаях основной планировщик и службы принадлежат RespectOS.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Этап</th>
+<th>Ответственность</th>
+<th>Доказательство</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>ROM</td>
+<td>Выбор режима старта, загрузка следующей стадии</td>
+<td>Ранний журнал чипа при доступности</td>
+</tr>
+<tr class="even">
+<td>Вторая стадия</td>
+<td>Подготовка минимального вывода, выбор и проверка образа, загрузка сегментов или настройка отображений, передача управления</td>
+<td>Версия загрузчика, границы сегментов, фактическая точка входа</td>
+</tr>
+<tr class="odd">
+<td>Вход Xtensa</td>
+<td>Подготовка стека и требуемого состояния процессора, инициализация данных, очистка BSS, установка векторов</td>
+<td>Метка входа и карта линковки</td>
+</tr>
+<tr class="even">
+<td>Ядро</td>
+<td>Память, таймер, задачи, драйверы и файловая система</td>
+<td>Счётчик тиков, список задач, статистика памяти</td>
+</tr>
+<tr class="odd">
+<td>Оболочка</td>
+<td>Первичная настройка, локальные команды, подключение к серверу</td>
+<td>Приглашение терминала без зависимости от сети</td>
+</tr>
+</tbody>
+</table></div>
+<p>Не присваивать адрес ядра по аналогии с x86. Выводить фактическое значение из образа и сверять с ELF и картой линковки. При ошибке содержимого образа переход в произвольную область запрещён. Для испытания повреждённого образа достаточно тестового буфера на ПК, не требуется портить рабочую прошивку.</p>
+<h2>2. Вытесняющий планировщик</h2>
+<p>Согласован принцип вытеснения. Для первой реализации предлагается циклическая очередь готовых задач одного приоритета. Длительность кванта определить после замера задержки ввода и стоимости переключения. Привязка всех задач к одному CPU сначала уменьшает число конкурентных состояний.</p>
+<figure><svg width="381pt" height="204pt"
+ viewBox="0.00 0.00 381.10 203.60" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" transform="scale(1 1) rotate(0) translate(10.8 192.8)">
+<title>G</title>
+<!-- a -->
+<g class="node">
+<title>a</title>
+<path fill="#ffffff" stroke="#808381" d="M196,-182C196,-182 156,-182 156,-182 150,-182 144,-176 144,-170 144,-170 144,-158 144,-158 144,-152 150,-146 156,-146 156,-146 196,-146 196,-146 202,-146 208,-152 208,-158 208,-158 208,-170 208,-170 208,-176 202,-182 196,-182"/>
+<text text-anchor="middle" x="176" y="-160.9" font-family="DejaVu Sans" font-size="12.00">Готова</text>
+</g>
+<!-- b -->
+<g class="node">
+<title>b</title>
+<path fill="#151515" stroke="#808381" d="M217.5,-109C217.5,-109 136.5,-109 136.5,-109 130.5,-109 124.5,-103 124.5,-97 124.5,-97 124.5,-85 124.5,-85 124.5,-79 130.5,-73 136.5,-73 136.5,-73 217.5,-73 217.5,-73 223.5,-73 229.5,-79 229.5,-85 229.5,-85 229.5,-97 229.5,-97 229.5,-103 223.5,-109 217.5,-109"/>
+<text text-anchor="middle" x="177" y="-87.9" font-family="DejaVu Sans" font-size="12.00" fill="white">Выполняется</text>
+</g>
+<!-- a&#45;&gt;b -->
+<g class="edge">
+<title>a&#45;&gt;b</title>
+<path fill="none" stroke="#777877" d="M194.3,-145.99C197.45,-142.06 200.27,-137.65 202,-133 204.32,-126.79 202.78,-120.48 199.57,-114.74"/>
+<polygon fill="#777877" stroke="#777877" points="201.46,-113.41 195.87,-109.21 197.62,-115.98 201.46,-113.41"/>
+<text text-anchor="middle" x="221.5" y="-125" font-family="DejaVu Sans" font-size="10.00"> Выбор</text>
+</g>
+<!-- b&#45;&gt;a -->
+<g class="edge">
+<title>b&#45;&gt;a</title>
+<path fill="none" stroke="#777877" d="M133.14,-109.01C128.32,-112.6 124.06,-116.89 121,-122 114.05,-133.61 124.1,-142.99 137.43,-149.83"/>
+<polygon fill="#777877" stroke="#777877" points="136.78,-152.08 143.73,-152.79 138.74,-147.9 136.78,-152.08"/>
+<text text-anchor="middle" x="159" y="-125" font-family="DejaVu Sans" font-size="10.00"> Конец кванта</text>
+</g>
+<!-- c -->
+<g class="node">
+<title>c</title>
+<path fill="#ffffff" stroke="#808381" d="M347.5,-36C347.5,-36 244.5,-36 244.5,-36 238.5,-36 232.5,-30 232.5,-24 232.5,-24 232.5,-12 232.5,-12 232.5,-6 238.5,0 244.5,0 244.5,0 347.5,0 347.5,0 353.5,0 359.5,-6 359.5,-12 359.5,-12 359.5,-24 359.5,-24 359.5,-30 353.5,-36 347.5,-36"/>
+<text text-anchor="middle" x="296" y="-14.9" font-family="DejaVu Sans" font-size="12.00">Ожидание ввода</text>
+</g>
+<!-- b&#45;&gt;c -->
+<g class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#777877" d="M209.21,-72.93C216.74,-68.8 224.7,-64.32 232,-60 242.73,-53.65 254.26,-46.4 264.54,-39.78"/>
+<polygon fill="#777877" stroke="#777877" points="265.82,-41.7 270.1,-36.18 263.31,-37.82 265.82,-41.7"/>
+<text text-anchor="middle" x="278.5" y="-52" font-family="DejaVu Sans" font-size="10.00"> Ожидание</text>
+</g>
+<!-- d -->
+<g class="node">
+<title>d</title>
+<path fill="#ffffff" stroke="#808381" d="M42,-36C42,-36 12,-36 12,-36 6,-36 0,-30 0,-24 0,-24 0,-12 0,-12 0,-6 6,0 12,0 12,0 42,0 42,0 48,0 54,-6 54,-12 54,-12 54,-24 54,-24 54,-30 48,-36 42,-36"/>
+<text text-anchor="middle" x="27" y="-14.9" font-family="DejaVu Sans" font-size="12.00">Сон</text>
+</g>
+<!-- b&#45;&gt;d -->
+<g class="edge">
+<title>b&#45;&gt;d</title>
+<path fill="none" stroke="#777877" d="M124.39,-78.11C108.96,-73.56 92.37,-67.59 78,-60 68.02,-54.73 58.1,-47.37 49.7,-40.34"/>
+<polygon fill="#777877" stroke="#777877" points="51.19,-38.58 44.68,-36.03 48.18,-42.08 51.19,-38.58"/>
+<text text-anchor="middle" x="99" y="-52" font-family="DejaVu Sans" font-size="10.00"> Таймер</text>
+</g>
+<!-- e -->
+<g class="node">
+<title>e</title>
+<path fill="#ffffff" stroke="#808381" d="M161.5,-36C161.5,-36 94.5,-36 94.5,-36 88.5,-36 82.5,-30 82.5,-24 82.5,-24 82.5,-12 82.5,-12 82.5,-6 88.5,0 94.5,0 94.5,0 161.5,0 161.5,0 167.5,0 173.5,-6 173.5,-12 173.5,-12 173.5,-24 173.5,-24 173.5,-30 167.5,-36 161.5,-36"/>
+<text text-anchor="middle" x="128" y="-14.9" font-family="DejaVu Sans" font-size="12.00">Завершена</text>
+</g>
+<!-- b&#45;&gt;e -->
+<g class="edge">
+<title>b&#45;&gt;e</title>
+<path fill="none" stroke="#777877" d="M139.48,-72.98C134.89,-69.35 130.83,-65.05 128,-60 125.15,-54.91 124.12,-48.88 124.05,-43.03"/>
+<polygon fill="#777877" stroke="#777877" points="126.36,-43.01 124.34,-36.32 121.74,-42.81 126.36,-43.01"/>
+<text text-anchor="middle" x="179.5" y="-52" font-family="DejaVu Sans" font-size="10.00"> Выход или ошибка</text>
+</g>
+<!-- c&#45;&gt;a -->
+<g class="edge">
+<title>c&#45;&gt;a</title>
+<path fill="none" stroke="#777877" d="M309.31,-36.1C313.4,-43.43 316.1,-52.11 313,-60 296.76,-101.26 281.2,-107.4 245,-133 235.73,-139.56 224.79,-145.12 214.39,-149.61"/>
+<polygon fill="#777877" stroke="#777877" points="213.22,-147.6 208.01,-152.27 214.99,-151.86 213.22,-147.6"/>
+<text text-anchor="middle" x="331.5" y="-88.5" font-family="DejaVu Sans" font-size="10.00"> Событие</text>
+</g>
+<!-- d&#45;&gt;a -->
+<g class="edge">
+<title>d&#45;&gt;a</title>
+<path fill="none" stroke="#777877" d="M22.61,-36.06C18.64,-55.64 15.53,-87.76 31,-109 55.46,-142.59 103.3,-155.3 137.34,-160.11"/>
+<polygon fill="#777877" stroke="#777877" points="137.11,-162.4 143.95,-160.96 137.7,-157.82 137.11,-162.4"/>
+<text text-anchor="middle" x="72" y="-88.5" font-family="DejaVu Sans" font-size="10.00"> Срок наступил</text>
+</g>
+</g>
+</svg>
+</figure>
+<p>Минимальный дескриптор задачи хранит ID, состояние, указатель и границы стека, архитектурный контекст, учёт времени CPU, срок пробуждения и владельца ресурсов. Системное имя приложения отделено от ID временной задачи.</p>
+<ul>
+<li>Прерывание таймера учитывает время, отмечает готовые задачи и запрашивает переключение. Отложить долгие операции, файловую запись и перерисовку до выхода из обработчика.</li>
+<li>Сохранение и восстановление зависят от Xtensa и выбранного ABI. Зафиксировать ABI сборки, правила окон регистров, структуру кадра прерывания и состояние расширений перед написанием ассемблера. Изолировать эту часть в <code>arch/xtensa/</code>.</li>
+<li>Задача ожидания работает при пустой очереди готовых. Ввод, графика и обработка пакетов не должны постоянно опрашивать друг друга в цикле.</li>
+<li>Для второго CPU заранее выделить состояние текущей задачи на CPU и интерфейс уведомлений. SMP и межъядерная миграция не входят в первую проверку.</li>
+</ul>
+<p><strong>Проверка вытеснения.</strong> Две обычные задачи одного приоритета независимо увеличивают наблюдаемые счётчики. Первая не вызывает <code>yield</code>, <code>sleep</code>, вывод или блокирующие операции. Вторая записывает отметки времени. Наблюдатель фиксирует продвижение обеих задач и переключения контекста. Одна лишь работа таймерного прерывания не доказывает планирование задач.</p>
+<h2>3. Менеджер памяти</h2>
+<p>Использовать отдельные области для внутренней RAM и доступной после инициализации PSRAM. Внутреннюю память резервировать для критических структур и стеков, учитывая фактические требования целевой платформы. Объём доступной кучи определять по карте размещения, без предположения о доступности всех физических байтов.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Механизм</th>
+<th>Наблюдаемое свойство</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Выравнивание и проверка длины</td>
+<td>Запросы неподдерживаемого размера корректно отклоняются</td>
+</tr>
+<tr class="even">
+<td>Таблица или заголовок блока</td>
+<td>Известны владелец, длина и признак занятости</td>
+</tr>
+<tr class="odd">
+<td>Разделение и объединение соседей</td>
+<td>После освобождения соседних блоков снова помещается крупный запрос</td>
+</tr>
+<tr class="even">
+<td>Счётчики</td>
+<td>Текущие и пиковые байты, число блоков по приложению и задаче</td>
+</tr>
+<tr class="odd">
+<td>Завершение</td>
+<td>Сначала отключить обработчики событий и закрыть ресурсы, затем освободить память и стек из другой задачи</td>
+</tr>
+<tr class="even">
+<td>Фрагментация</td>
+<td>Показывать свободный объём и размер наибольшего непрерывного блока в одной области</td>
+</tr>
+</tbody>
+</table></div>
+<p>Для диагностики можно считать <code>1 − максимальный_блок / свободно</code> отдельно для каждой кучи. При нулевом свободном объёме выводить «нет свободной памяти». Это индикатор, а не процент потерянной памяти.</p>
+<h2>4. Ошибка приложения и ошибка ядра</h2>
+<p>Ошибка исполнения WASM должна завершить только экземпляр приложения. Зафиксировать идентификатор версии, тип ошибки и последний допустимый системный вызов. Снять горячие клавиши и таймеры, вернуть управление чату. Отправлять на ПК только минимальную диагностику без содержимого личных файлов и ключей.</p>
+<p>Для Kernel Panic сохранить доступный минимум в заранее выделенном буфере, вывести код, причину, PC, ID задачи, версию и последнюю корректную статистику памяти. Не использовать повреждённую кучу и не ждать сетевого ответа. После повторных аварий запускать только системный терминал без пользовательских фоновых служб. Порог повторов — параметр реализации.</p>
+<h2>5. Как подтвердить самостоятельность</h2>
+<p>Сохранить карту линковки и команды сборки, список библиотек, исходный код обработчика таймера и планировщика, снимок журнала. Указать, кто выбирает следующую задачу. Если использована отдельная сетевая FreeRTOS, разделить описание двух систем и показать их фактическую границу. <a href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/startup.html">Руководство Espressif по запуску</a> описывает штатную схему для сравнения.</p>
+</article>
+<article hidden id="HYPE" data-name="Пакет .hype"><div class="over">Программы / 08</div><h1>Пакет приложения HYPE</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#SDK">SDK</a> · <a href="#PROTOCOL">Передача пакета</a></p>
+<p>Согласован файл <code>.hype</code> с программой, метаданными, командами и ресурсами. Ниже — <strong>предложение для версии 1.0</strong>. Расположение байтов, имена полей и лимиты предстоит проверить на первой паре упаковщик–загрузчик. Пакет приложения не является образом прошивки.</p>
+<h2>Контейнер</h2>
+<p>Для первой сборки предлагается один поток без сжатия. Сначала заголовок фиксированной длины, затем манифест UTF-8, исполняемая часть и необязательные ресурсы. Имена <code>manifest.json</code>, <code>main.wasm</code> и <code>assets/</code> обозначают логические части без обязательной зависимости от ZIP. Команды могут находиться прямо в манифесте.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Смещение</th>
+<th style="text-align: right;">Байты</th>
+<th>Тип</th>
+<th>Значение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td style="text-align: right;">4</td>
+<td>ASCII</td>
+<td><code>HYPE</code></td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td style="text-align: right;">1</td>
+<td>u8</td>
+<td>Основная версия формата, 1</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td style="text-align: right;">1</td>
+<td>u8</td>
+<td>Младшая версия, 0</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td style="text-align: right;">2</td>
+<td>u16 LE</td>
+<td>Флаги. В 1.0 только 0</td>
+</tr>
+<tr class="odd">
+<td>8</td>
+<td style="text-align: right;">4</td>
+<td>u32 LE</td>
+<td>M, длина манифеста в байтах</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td style="text-align: right;">4</td>
+<td>u32 LE</td>
+<td>P, длина программы</td>
+</tr>
+<tr class="odd">
+<td>16</td>
+<td style="text-align: right;">4</td>
+<td>u32 LE</td>
+<td>A, суммарная длина ресурсов</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td style="text-align: right;">32</td>
+<td>байты</td>
+<td>SHA-256 от байтов 0…19 и всего тела начиная со смещения 52</td>
+</tr>
+<tr class="odd">
+<td>52</td>
+<td style="text-align: right;">M</td>
+<td>UTF-8</td>
+<td>JSON манифеста</td>
+</tr>
+<tr class="even">
+<td>52 + M</td>
+<td style="text-align: right;">P</td>
+<td>бинарные данные</td>
+<td>Модуль WASM или отдельно разрешённая нативная сборка</td>
+</tr>
+<tr class="odd">
+<td>52 + M + P</td>
+<td style="text-align: right;">A</td>
+<td>бинарные данные</td>
+<td>Ресурсы, указанные в манифесте</td>
+</tr>
+</tbody>
+</table></div>
+<p>Итоговая длина — <code>52 + M + P + A</code>. Порядок чисел little-endian. Суммы проверяются на переполнение до выделения памяти. Хеш заголовка и тела исключает саму область хеша. Для транспортной проверки сервер может передавать отдельный SHA-256 всего файла. Эти два значения не взаимозаменяемы.</p>
+<h2>Пример манифеста</h2>
+<pre class="json"><code>{
+  &quot;id&quot;: &quot;calculator&quot;,
+  &quot;name&quot;: &quot;Calculator&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;sdk_version&quot;: &quot;1.0&quot;,
+  &quot;runtime&quot;: &quot;wasm32&quot;,
+  &quot;entry&quot;: &quot;app_start&quot;,
+  &quot;permissions&quot;: [],
+  &quot;memory_limit_kib&quot;: 256,
+  &quot;background&quot;: false,
+  &quot;commands&quot;: [
+    {&quot;name&quot;: &quot;add&quot;, &quot;args&quot;: [&quot;i32&quot;, &quot;i32&quot;], &quot;result&quot;: &quot;i32&quot;}
+  ],
+  &quot;assets&quot;: []
+}</code></pre>
+<p>256 КиБ — пример запроса. Решение принимает устройство по доступной памяти. Квота линейной памяти не покрывает все накладные расходы интерпретатора. Версия формата, версия SDK и версия конкретного приложения меняются независимо.</p>
+<h2>Проверки на устройстве</h2>
+<ol type="1">
+<li>Сверить сигнатуру и поддерживаемую версию. Проверить длины, квоты и свободное место ещё до загрузки полного тела в RAM.</li>
+<li>Записать во временный файл. Считать хеш потоком. Повреждение не должно менять работающую версию.</li>
+<li>Проверить обязательные поля, уникальность ключей JSON, формат ID, диапазоны ресурсов, совместимость SDK, список импортов и права. Отклонить абсолютные пути, переходы между каталогами и выход за тело пакета.</li>
+<li>Для каждой команды проверить уникальность имени и типы аргументов. Доступ к устройству решает ОС, а не описание в JSON.</li>
+<li>Показать впервые запрашиваемые права. При отказе сохранить текущую версию. Для временного запуска также действуют все проверки.</li>
+<li>Завершить запись, сохранить прежний указатель активной версии, запустить кандидата с лимитом времени. Считать запуск успешным после инициализации и обработки первого события. Переключить активную версию и реестр команд согласованно.</li>
+<li>При сбое вернуть прежнюю версию. Не позволять пробному запуску необратимо мигрировать данные. На старте убирать незавершённые загрузки после восстановления последнего согласованного состояния.</li>
+</ol>
+<h2>Доверие и резервный формат</h2>
+<p>SHA-256 обнаруживает повреждение, но не устанавливает автора. Подпись пакета — направление развития. Для первой демонстрации использовать сопряжённый ПК и явный импорт. Пакет не несёт чужие токены, пароли и локальные разрешения.</p>
+<p>Если интерпретатор не удастся адаптировать, согласован резерв нативного C. Это отдельный тип исполнения, например <code>xtensa-elf</code> с указанием архитектуры и ABI. Для него нужны загрузка в подходящую память, релокации, ограниченный набор символов и проверка жизненного цикла. Не менять тип исполнения автоматически при ошибке WASM. Нативный код в адресном пространстве ядра потенциально может обойти проверки API. Для такого эксперимента принимать только проверенные локальные сборки и явно показать режим. <a href="https://components.espressif.com/components/espressif/elf_loader/versions/2.1.0/readme">ELF Loader Espressif</a> рассчитан на ESP-IDF, поэтому требуется отдельная проверка зависимостей.</p>
+</article>
+<article hidden id="SDK" data-name="SDK и права"><div class="over">Программы / 09</div><h1>Внутренний SDK и разрешения</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#HYPE">Пакет</a> · <a href="#SERVER">Сервер</a></p>
+<p>Внутренний SDK связывает генерируемый C с системными функциями. Публичный набор для сторонних разработчиков и отдельная команда сборки вручную отложены. В веб-панели владелец может править исходник и повторять серверную сборку.</p>
+<h2>Предлагаемый контракт 0.1</h2>
+<p>Сервер и устройство используют одну версию каталога импортов. Для первичной проверки выбрать существующий интерпретатор, например <a href="https://github.com/wasm-micro-runtime/wasm-micro-runtime/blob/main/doc/port_wamr.md">WAMR</a>. Проверить портирование слоя платформы, выделение памяти, обработку ошибок, таймеры и возможность прервать зависший модуль. Наличие порта под ESP-IDF само по себе этого не гарантирует.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Группа</th>
+<th>Минимальная операция</th>
+<th>Приложение для проверки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>graphics</code></td>
+<td>Очистка, пиксель, линия, прямоугольник, текст, размеры, вывод кадра</td>
+<td>График, змейка</td>
+</tr>
+<tr class="even">
+<td><code>ui</code></td>
+<td>Кнопка, список, поле ввода, фокус</td>
+<td>Калькулятор</td>
+</tr>
+<tr class="odd">
+<td><code>input</code></td>
+<td>Событие клавиатуры или кнопки, отмена</td>
+<td>Все интерактивные</td>
+</tr>
+<tr class="even">
+<td><code>time</code></td>
+<td>Монотонное время, подписка на таймер без блокировки</td>
+<td>Секундомер</td>
+</tr>
+<tr class="odd">
+<td><code>math</code></td>
+<td>Арифметика, проверяемые операции, синус для демонстрации</td>
+<td>Калькулятор, график</td>
+</tr>
+<tr class="even">
+<td><code>filesystem</code></td>
+<td>Чтение и запись собственного файла по относительному пути</td>
+<td>Заметки</td>
+</tr>
+<tr class="odd">
+<td><code>system</code></td>
+<td>Версия API, выход, состояние доступных функций</td>
+<td>Все</td>
+</tr>
+<tr class="even">
+<td><code>random</code></td>
+<td>Случайное число для игровой логики</td>
+<td>Змейка</td>
+</tr>
+<tr class="odd">
+<td><code>infrared</code></td>
+<td>Одна передача выбранной команды из проверенного профиля</td>
+<td>ИК-пульт, если остаётся время</td>
+</tr>
+<tr class="even">
+<td><code>network</code></td>
+<td>Запрос через системную службу с явным разрешением</td>
+<td>После проверки связи</td>
+</tr>
+</tbody>
+</table></div>
+<p>Голос, динамик, BLE, датчики, GPIO общего назначения и вызов модели из приложения — последующие расширения.</p>
+<h3>Пример соглашения о вызовах</h3>
+<p>Это пример для обсуждения привязки WASM. Он не подтверждает наличие реализованного заголовка.</p>
+<pre class="c"><code>#include &lt;stdint.h&gt;
+
+int32_t os_clear(uint32_t rgb565);
+int32_t os_text(int32_t x, int32_t y, const char *utf8, uint32_t len);
+int32_t os_present(void);
+int32_t os_ir_send(uint32_t profile_id, uint32_t command_id);
+
+int32_t app_start(void);
+int32_t app_event(uint32_t type, int32_t value);
+void app_stop(void);</code></pre>
+<p><code>app_start</code> готовит интерфейс и возвращает управление. <code>app_event</code> получает короткое событие. <code>app_stop</code> вызывается при штатном завершении. Даже если модуль не вернулся, ядро обязано уметь остановить экземпляр и освободить ресурсы. Предлагаемое соглашение для функций ввода-вывода — ноль означает успех, отрицательное значение обозначает ошибку.</p>
+<p>Вызов со строкой проверяется как смещение и длина в линейной памяти самого экземпляра. Граница проверяется до чтения байтов. Копирование и время блокировки системной функции ограничиваются независимо от лимита выполнения WASM. Планировщик вытесняет задачу, но сам по себе не завершает зациклившийся интерпретатор. Нужен проверенный механизм отмены либо ограничения выполнения.</p>
+<h2>Права</h2>
+<p>Базовые возможности — собственный каталог, отрисовка активного окна и обычные события ввода. Прямых указателей на память ядра и регистры оборудования приложение не получает.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Права</th>
+<th>На что распространяются</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>storage.read</code>, <code>storage.write</code></td>
+<td>Выбранные пользователем файлы за пределами личного каталога</td>
+</tr>
+<tr class="even">
+<td><code>network</code>, <code>bluetooth</code></td>
+<td>Сетевые и BLE-операции через системные функции</td>
+</tr>
+<tr class="odd">
+<td><code>microphone</code>, <code>speaker</code></td>
+<td>Запись и воспроизведение</td>
+</tr>
+<tr class="even">
+<td><code>infrared</code>, <code>sensors</code>, <code>gpio</code></td>
+<td>Соответствующее оборудование при наличии драйвера</td>
+</tr>
+<tr class="odd">
+<td><code>background</code>, <code>hotkeys</code></td>
+<td>Работа после потери фокуса и регистрация системного сочетания</td>
+</tr>
+<tr class="even">
+<td><code>screenshot</code>, <code>notifications</code></td>
+<td>Содержимое экрана и уведомления</td>
+</tr>
+<tr class="odd">
+<td><code>ai</code></td>
+<td>Обращение приложения к серверной модели</td>
+</tr>
+<tr class="even">
+<td><code>system.settings</code>, <code>system.theme</code></td>
+<td>Разрешённые параметры и оформление</td>
+</tr>
+</tbody>
+</table></div>
+<p>Манифест запрашивает, владелец подтверждает, ядро проверяет при каждом обращении. Отзыв права прекращает зависимые операции и снимает обработчики. Импорт отсутствующей функции возвращает понятную ошибку совместимости до установки. Новая версия приложения не наследует дополнительные права автоматически.</p>
+<h2>Команды для ИИ</h2>
+<p>Каждая операция имеет имя, типы аргументов и привязку к установленной версии. Например, <code>calculator.add(6, 7)</code> возвращает 13. Системная команда <code>add 6 7</code> существует независимо от установленного калькулятора. Удаление приложения убирает его команды. При откате восстанавливается предыдущий набор. Служебные команды ядра не перекрываются приложениями.</p>
+</article>
+<article hidden id="SERVER" data-name="Сервер"><div class="over">Программы / 10</div><h1>Сервер на ПК владельца</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#PROTOCOL">Протокол</a> · <a href="#SDK">Типы прав</a></p>
+<p><strong>Python + FastAPI.</strong> Один владелец, несколько его устройств. Сервер хранит исходники, историю версий и диалогов, собирает программы и предоставляет веб-панель. Он не исполняет сгенерированный нативный код на основном ПК. Локальное приложение остаётся доступным на StickS3 после отключения сервера.</p>
+<h2>Первый работающий сценарий</h2>
+<p>Пользователь просит калькулятор. Сервер определяет вид операции, запрашивает у модели только нужную часть спецификации SDK, проверяет результат, компилирует C в модуль WASM и готовит <code>Calculator.hype</code>. В журнале сохраняется связь запроса, исходников, версии SDK, результата компиляции и пакета. Успех установки подтверждает устройство.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Узел</th>
+<th>Задача</th>
+<th>Как проверить</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Сопряжение</td>
+<td>Владелец подтверждает новое устройство, получает возможность отозвать доступ</td>
+<td>Два устройства не видят чужую историю без выбора владельца</td>
+</tr>
+<tr class="even">
+<td>Провайдер</td>
+<td>Единый интерфейс генерации, правок и ошибок</td>
+<td>При недоступной модели видна причина, готовые программы продолжают работать</td>
+</tr>
+<tr class="odd">
+<td>Каталог SDK</td>
+<td>Версия, возможности устройства, сигнатуры, ограничения</td>
+<td>Генерация не требует неподдерживаемой функции</td>
+</tr>
+<tr class="even">
+<td>Сборщик</td>
+<td>Изолированная сборка с фиксированными аргументами и лимитами времени, памяти и вывода</td>
+<td>Ошибка компиляции не приводит к публикации файла</td>
+</tr>
+<tr class="odd">
+<td>Валидатор</td>
+<td>Формат, импорты, экспорты, память, поддерживаемая версия</td>
+<td>Неизвестный импорт виден до передачи</td>
+</tr>
+<tr class="even">
+<td>Хранилище</td>
+<td>Неизменяемые версии, активная версия на каждом устройстве, список прав и журналы</td>
+<td>Откат не теряет исходники и пользовательские данные</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Где хранить состояние</h3>
+<p>Для одного ПК предлагается SQLite для записей и отдельный каталог артефактов по ID приложения и версии. Хранить ID устройства, версии SDK и ОС, сведения о сопряжении, контекст приложения, хеши, принятые права, статусы и измеренные токены. Секреты провайдеров держать отдельно от экспортируемых данных. При переносе <code>.hype</code> не переносить историю общения, ключи или персональные файлы.</p>
+<h3>Генерация и правки</h3>
+<ol type="1">
+<li>Разделить запросы на управление имеющимися командами, создание и исправление. Выполнение известной операции не требует пересборки.</li>
+<li>Передавать модели выбранный SDK, ограничения экрана и памяти, описание задания. Для правок приложить активную ревизию и относящиеся к ней файлы. У каждого приложения собственный контекст.</li>
+<li>Ожидать исходники и декларацию требуемых возможностей. Команды для запуска компилятора, пути и зависимости задаёт сервер. Исходники не управляют процессом сборки.</li>
+<li>Ограничить процесс сборки отдельным рабочим каталогом, запретить ему доступ к ключам и посторонним сетевым ресурсам. Не запускать предложенные моделью установщики и скрипты. Выходные файлы принимать только из каталога сборки.</li>
+<li>Если компиляция не удалась, вернуть очищенную диагностику на исправление. Предлагаемый предел — две повторные попытки, затем показать ошибку и сохранить черновик. Учитывать расходы каждой попытки.</li>
+<li>При установке или обновлении сохранить предыдущую рабочую версию до подтверждения первого запуска. Если устройство вернуло ошибку, сохранить причину, предложить повторную генерацию или откат.</li>
+</ol>
+<h3>Три режима</h3>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Выбор владельца</th>
+<th>Действие</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Сразу запустить</td>
+<td>Собрать по запросу и запустить после обязательной проверки прав</td>
+</tr>
+<tr class="even">
+<td>Сначала уточнить</td>
+<td>Показать вопросы и согласовать поведение, затем предложить установку</td>
+</tr>
+<tr class="odd">
+<td>Временно</td>
+<td>Дать попробовать в отдельном состоянии и предложить сохранить или удалить</td>
+</tr>
+</tbody>
+</table></div>
+<p>Перед началом работ проверить выбранный провайдер одним коротким запросом с ПК. Наличие подписки ChatGPT ещё не подтверждает работоспособность конкретного подключения. Записывать количество входных и выходных токенов, расходы повторов и время генерации, если провайдер возвращает эти сведения. Неизвестные значения отмечать как недоступные.</p>
+<h2>Веб-панель</h2>
+<p><strong>На защиту</strong> — статус сопряжения и транспорта, строка ввода, настоящий журнал событий, список программ, активная версия, просмотр исходника и повторная сборка. Проверять, что выбран нужный StickS3 перед изменением данных.</p>
+<p><strong>Дальше</strong> — монитор ресурсов, управление файлами, версии, статистика токенов и управление провайдерами. Электронные ключи хранятся на ПК. Управление устройствами ограничено владельцем. Прошивка 0.1 обновляется по USB, сетевое обновление в этой версии не предусмотрено.</p>
+</article>
+<article hidden id="PROTOCOL" data-name="Обмен данными"><div class="over">Программы / 11</div><h1>Обмен между StickS3 и ПК</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#SERVER">Сервер</a> · <a href="#HYPE">Пакет</a></p>
+<p>Согласованы автоматический поиск сервера, ручной адрес, подтверждение владельцем, Wi-Fi как цель и USB как резерв. Ниже — проект прикладного протокола для проверки в первой реализации. Имена сообщений и структура кадров ещё могут измениться.</p>
+<h2>Канал и границы доверия</h2>
+<ul>
+<li>Обнаружение в локальной сети предлагает адрес. Сам факт обнаружения доступа не даёт. Владелец подтверждает новое устройство через панель и сверяет код на обоих экранах.</li>
+<li>Сетевой обмен предполагает аутентифицированный защищённый канал с проверкой сопряжённого узла. Способ хранения ключа устройства и библиотеку транспорта выбрать при проверке доступной памяти. До проверки использовать контролируемое локальное USB-подключение.</li>
+<li>Для USB предлагается последовательный канал с длиной кадра и фиксированным верхним пределом. Текст отладки не должен смешиваться с пакетами. Если используется одна линия, маркировать тип каждого кадра.</li>
+<li>На обоих транспортах один формат логических сообщений. Токены моделей никогда не передаются на StickS3. Отзыв сопряжения блокирует новые запросы.</li>
+</ul>
+<h2>Пример сообщения от устройства</h2>
+<pre class="json"><code>{
+  &quot;v&quot;: 1,
+  &quot;id&quot;: &quot;req-0042&quot;,
+  &quot;device&quot;: &quot;stick-01&quot;,
+  &quot;type&quot;: &quot;app.create&quot;,
+  &quot;body&quot;: {
+    &quot;mode&quot;: &quot;confirm&quot;,
+    &quot;prompt&quot;: &quot;Создай калькулятор с четырьмя действиями&quot;,
+    &quot;sdk&quot;: &quot;1.0&quot;,
+    &quot;runtime&quot;: &quot;wasm32&quot;,
+    &quot;screen&quot;: [240, 135],
+    &quot;locale&quot;: &quot;ru&quot;
+  }
+}</code></pre>
+<p>Имена в примере условные. Поле <code>device</code> не подтверждает личность. Сервер связывает запрос с проверенной сессией. Повтор одного запроса с тем же ID возвращает состояние прежнего задания. При изменении содержимого под тем же ID запрос отклоняется.</p>
+<h2>Жизненный цикл запроса</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Отправитель</th>
+<th>Сообщение</th>
+<th>Что получает другая сторона</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>StickS3</td>
+<td><code>hello</code></td>
+<td>Версии, доступные возможности, режим исполнения и свободное место</td>
+</tr>
+<tr class="even">
+<td>StickS3</td>
+<td><code>app.create</code> или <code>app.update</code></td>
+<td>Запрос, режим, при изменении ID и исходная версия</td>
+</tr>
+<tr class="odd">
+<td>ПК</td>
+<td><code>job.progress</code></td>
+<td>Реальная стадия и номер попытки. Пустое ожидание не изображается процентами.</td>
+</tr>
+<tr class="even">
+<td>ПК</td>
+<td><code>job.question</code></td>
+<td>Уточнение, если выбран диалоговый режим</td>
+</tr>
+<tr class="odd">
+<td>StickS3</td>
+<td><code>job.answer</code></td>
+<td>Ответ для того же задания</td>
+</tr>
+<tr class="even">
+<td>ПК</td>
+<td><code>package.offer</code></td>
+<td>Идентификатор, версия, размер, хеш файла и права</td>
+</tr>
+<tr class="odd">
+<td>StickS3</td>
+<td><code>package.accept</code> или <code>package.reject</code></td>
+<td>Решение после проверки места и просмотра прав</td>
+</tr>
+<tr class="even">
+<td>ПК</td>
+<td><code>package.chunk</code></td>
+<td>Смещение и блок данных. Двоичное тело передаётся частями.</td>
+</tr>
+<tr class="odd">
+<td>StickS3</td>
+<td><code>package.ack</code></td>
+<td>Следующее ожидаемое смещение либо причина отказа</td>
+</tr>
+<tr class="even">
+<td>StickS3</td>
+<td><code>install.result</code></td>
+<td>Фактическая активная версия и итог пробного запуска</td>
+</tr>
+<tr class="odd">
+<td>Любая сторона</td>
+<td><code>job.error</code></td>
+<td>Этап, код ошибки и возможность повтора</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Отказоустойчивость</h2>
+<ul>
+<li>При обрыве связи система сохраняет старую программу. Загрузку можно продолжить только при совпадении идентификатора, длины и хеша. Иначе начать новый временный файл.</li>
+<li>Неверное смещение, превышение лимита или хеш, несовпадающий с предложением, прерывают установку. Сопоставить заявленные права с манифестом и полученными импортами.</li>
+<li>Если потерялся ответ об успехе, ПК запрашивает у устройства текущую версию и итог того же задания. Не компилировать и не запускать повторно автоматически.</li>
+<li>Локальные команды и приложения продолжают работать при обрыве. Не отправлять накопленные пользовательские запросы после восстановления сети без ведома пользователя.</li>
+<li>После принятого обновления переиздать список доступных команд. Программа не может изменить набор команд ядра. Запрос естественным языком на удаление данных требует явного решения владельца.</li>
+</ul>
+</article>
+<article hidden id="TESTS" data-name="Испытания"><div class="over">Проверка / 12</div><h1>Испытания и журнал результатов</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#SPECIFICATION">Критерии</a> · <a href="#DEFENSE">Репетиция</a></p>
+<p><strong>Дата составления — 20.12.2026. Испытания устройства не проводились в рамках подготовки документации.</strong> Пустой флажок означает отсутствие подтверждённого результата. Отмечать его только после проверки, с указанием версии и доказательства в журнале.</p>
+<h2>Чек-лист</h2>
+<div class="testbar"><b id="progress"></b> <span id="hint">Личные отметки в этом браузере</span></div><ul class="task-list">
+<li><label><input type="checkbox" /><strong>T01 · Загрузка.</strong> Выполнить холодный старт. Сопоставить адрес входа в журнале с картой образа. Показать собственные изменения второй стадии и зафиксировать, какой вариант использован.</label></li>
+<li><label><input type="checkbox" /><strong>T02 · Вытеснение.</strong> Запустить две задачи одинакового приоритета. Первая выполняет цикл без вызовов ОС. В двух замерах растут оба счётчика, есть события переключения по таймеру.</label></li>
+<li><label><input type="checkbox" /><strong>T03 · Память.</strong> Зафиксировать исходное состояние, создать несколько соседних выделений, освободить их и запросить более крупный блок. После десяти запусков и закрытий приложения проверить остаток памяти по владельцу, объяснить постоянные кеши.</label></li>
+<li><label><input type="checkbox" /><strong>T04 · Ввод.</strong> В чистом состоянии открыт только терминал. Ввести <code>/info</code> и русскую фразу, стереть последнюю букву, сменить раскладку, вернуться кнопкой. Проверить работу при отсутствии CardKB2.</label></li>
+<li><label><input type="checkbox" /><strong>T05 · Команды.</strong> Пройти таблицу ниже в обоих вариантах написания. После отрицательных тестов приглашение остаётся доступным.</label></li>
+<li><label><input type="checkbox" /><strong>T06 · Генерация.</strong> Изменить условие запроса во время показа. Сохранить его ID, C-исходник, версию SDK, журнал компиляции и хеш полученного пакета.</label></li>
+<li><label><input type="checkbox" /><strong>T07 · Установка.</strong> Установить калькулятор без прошивки. Отклонить файл с изменённым байтом, усечённый файл, неизвестную версию, завышенную длину и запрещённый импорт. Старая программа запускается.</label></li>
+<li><label><input type="checkbox" /><strong>T08 · Обновление.</strong> Сохранить данные, добавить функцию, проверить новую команду. Затем испытать пакет с контролируемой ошибкой пробного запуска. Версия, права и данные восстановлены. Проверить отказ в новом праве.</label></li>
+<li><label><input type="checkbox" /><strong>T09 · Автономность.</strong> Отключить ПК, выполнить холодный старт от аккумулятора, открыть локальный терминал и обе установленные программы. Проверить вычисления и ввод в игре.</label></li>
+<li><label><input type="checkbox" /><strong>T10 · Ограничения.</strong> Отозвать право и повторить вызов. Для WASM проверить обработку превышения квоты и зависшего тестового обработчика. После остановки терминал принимает ввод. Нативный эксперимент не засчитывать как тест изоляции WASM.</label></li>
+<li><label><input type="checkbox" /><strong>T11 · Обмен.</strong> Отклонить несопряжённое подключение. Повторить один запрос с тем же ID, оборвать загрузку и восстановить связь. Одна установка, одна активная версия, прежние данные целы. Зафиксировать реальный транспорт.</label></li>
+<li><label><input type="checkbox" /><strong>T12 · Хранилище.</strong> Сохранить заметку с кириллицей, перезапустить устройство и прочитать её. Смоделировать нехватку места на тестовой квоте. Отклонить предложение выгрузки и убедиться, что ничего не удалено.</label></li>
+<li><label><input type="checkbox" /><strong>T13 · Восстановление.</strong> На тестовой сборке проверить контролируемый вход в Kernel Panic и безопасный старт при повторении. Протоколировать диагностику без секретов.</label></li>
+<li><label><input type="checkbox" /><strong>T14 · ИК, дополнительно.</strong> Выбрать совместимое устройство. Сначала запретить <code>infrared</code> и убедиться в отсутствии команды. Затем разрешить и проверить одно наблюдаемое действие. Повторить без ПК.</label></li>
+</ul>
+<h2>Учебные команды</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Ввод</th>
+<th>Ожидается</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>help</code> и <code>/help</code></td>
+<td>Список поддерживаемых команд</td>
+</tr>
+<tr class="even">
+<td><code>echo RespectOS</code></td>
+<td>Печать <code>RespectOS</code></td>
+</tr>
+<tr class="odd">
+<td><code>clear</code></td>
+<td>Чистый экран с приглашением</td>
+</tr>
+<tr class="even">
+<td><code>info</code></td>
+<td>Версия, ресурсы и настоящие показатели работающей сборки</td>
+</tr>
+<tr class="odd">
+<td><code>color 0</code>, <code>color 10</code>, <code>color 15</code></td>
+<td>Допустимые границы, текст остаётся видимым</td>
+</tr>
+<tr class="even">
+<td><code>color 99</code>, <code>color x</code>, <code>color</code></td>
+<td>Ошибка без смены прежнего цвета</td>
+</tr>
+<tr class="odd">
+<td><code>add 6 7</code>, <code>/add 0 0</code></td>
+<td><code>13</code> и <code>0</code></td>
+</tr>
+<tr class="even">
+<td><code>add 6</code>, <code>add 6 z</code>, <code>add 1 2 3</code>, слишком длинное число</td>
+<td>Ошибка аргументов или диапазона</td>
+</tr>
+<tr class="odd">
+<td><code>reboot</code></td>
+<td>Повторный запуск, сохранённые пакеты на месте</td>
+</tr>
+<tr class="even">
+<td><code>halt</code></td>
+<td>Остановка обычного исполнения. Проверять последней, затем сброс.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Приложения для проверки</h2>
+<p>Это запросы для генерации и признаки успеха. Бинарные пакеты в комплект документации не входят.</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Пакет</th>
+<th>Пример запроса</th>
+<th>Проверка на плате</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Calculator.hype</code></td>
+<td>Создай калькулятор на четыре действия с управлением с клавиатуры.</td>
+<td><code>6 + 7 = 13</code>. Деление на ноль обрабатывается. После обновления <code>7² = 49</code>.</td>
+</tr>
+<tr class="even">
+<td><code>Snake.hype</code></td>
+<td>Сделай змейку с управлением WASD и счётчиком очков.</td>
+<td>Меняется направление, еда увеличивает длину, кнопка возвращает терминал.</td>
+</tr>
+<tr class="odd">
+<td><code>Stopwatch.hype</code></td>
+<td>Выведи секундомер с паузой, продолжением и сбросом.</td>
+<td>Время на паузе не растёт, после сброса равно нулю.</td>
+</tr>
+<tr class="even">
+<td><code>Notes.hype</code></td>
+<td>Сохрани одну редактируемую заметку в личной папке.</td>
+<td>Текст после перезапуска совпадает с исходным, доступ к чужим папкам закрыт.</td>
+</tr>
+<tr class="odd">
+<td><code>Plot.hype</code></td>
+<td>Нарисуй оси и график синуса от −π до π.</td>
+<td>Кривая проходит через ноль в центре. У −π/2 минимум, у π/2 максимум.</td>
+</tr>
+<tr class="even">
+<td><code>Remote.hype</code></td>
+<td>Создай пульт с одной кнопкой для доступного ИК-профиля.</td>
+<td>Изменение на отдельном приёмнике, а не только на экране StickS3.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Запись одного прогона</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Поле</th>
+<th>Результат</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Дата, проверяющий, номер теста</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Ревизия платы, версия прошивки и коммит</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Версия SDK, интерпретатор или нативный режим</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Транспорт и источник пакета</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Действия и фактическое наблюдение</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Ссылка на лог, фото или запись</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Итог и ограничения</td>
+<td>Не проверено</td>
+</tr>
+</tbody>
+</table></div>
+</article>
+<article hidden id="DEFENSE" data-name="Сценарий защиты"><div class="over">Проверка / 13</div><h1>Защита RespectOS · 25 декабря 2026 года</h1>
+<p><a href="#README_RU">К содержанию</a> · <a href="#TESTS">Испытания</a> · <a href="#KERNEL">Ядро</a></p>
+<p><strong>Главный тезис.</strong> Чат создаёт удобный способ получить программу. Проверка собственной ОС начинается с холодной загрузки и заканчивается выполнением установленного приложения без участия компьютера. Показать, какой код действительно исполняет StickS3.</p>
+<h2>Перед выходом</h2>
+<ul>
+<li>Проверить питание, кабель с передачей данных, CardKB2, работоспособность локального сервера и выбранного провайдера.</li>
+<li>Сохранить на ПК проверенную прошивку, карту линковки, исходники, версии инструментария и журналы. Проверить резервный канал.</li>
+<li>Отдельно подготовить реальные пакеты калькулятора, змейки, секундомера и графика. В чистом образе оставить только терминал. Для показа использовать тестовое состояние устройства без личных файлов.</li>
+<li>Если ИК прошёл проверку, взять совместимый приёмник и заранее проверить команду на месте. Не управлять техникой аудитории без согласования.</li>
+<li>Закрыть окна с ключами, сетевыми паролями и историей владельца.</li>
+</ul>
+<h2>Сценарий из 13 шагов</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th style="text-align: right;">Шаг</th>
+<th>Что сделать</th>
+<th>Что показать преподавателю</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">1</td>
+<td>Включить StickS3 при отключённой связи с ПК</td>
+<td>Холодный старт собственного образа</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">2</td>
+<td>Переключиться с логотипа на журнал загрузки</td>
+<td>Где заканчивается ROM, кто загружает ядро и по какому адресу передаётся управление</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">3</td>
+<td>Открыть <code>/info</code></td>
+<td>Архитектуру, число активных CPU, планировщик, доступную память и состояние связи</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">4</td>
+<td>Проверить учебные команды</td>
+<td><code>help</code>, <code>echo</code>, <code>clear</code>, <code>info</code>, <code>color 10</code>, <code>color 99</code>, <code>add 6 7</code>. <code>reboot</code> совместить с шагом 11, <code>halt</code> оставить до конца.</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">5</td>
+<td>Открыть <code>/ps</code> и <code>/mem</code></td>
+<td>Переключение двух задач и изменение свободной памяти, а не только список имён</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">6</td>
+<td>Подключить сервер и попросить калькулятор</td>
+<td>Текст запроса, один ID задания и реальный ответ модели</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">7</td>
+<td>Показать этапы установки</td>
+<td>C-код на ПК, модуль, пакет <code>.hype</code>, проверку прав и ответ устройства</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">8</td>
+<td>Запустить калькулятор</td>
+<td><code>6 + 7 = 13</code> внутри приложения, отдельно от встроенной команды <code>add</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">9</td>
+<td>Попросить добавить возведение в квадрат</td>
+<td>Изменение версии, результат <code>7² = 49</code> и наличие предыдущей ревизии</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">10</td>
+<td>Создать змейку</td>
+<td>Отрисовку, таймер, ввод и системный возврат в терминал</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">11</td>
+<td>Выполнить <code>reboot</code></td>
+<td>Пакеты сохраняются во Flash. Не происходит перепрошивка.</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">12</td>
+<td>Отключить сервер и повторить запуск программ</td>
+<td>Локальные вычисления, игру и при готовности одну ИК-команду. По возможности повторить холодный старт без сервера.</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">13</td>
+<td>Показать исходники и выполнить <code>halt</code></td>
+<td>Загрузочный переход, обработчик таймера, выбор задачи, проверку прав, завершение работы</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Если на месте что-то пошло не так</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Сбой</th>
+<th>Действие</th>
+<th>Что удалось доказать</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Интернет недоступен</td>
+<td>Установить заранее сохранённый пакет с ПК. Показать журнал прежней генерации с датой.</td>
+<td>Динамическая установка и локальное выполнение. Генерация вживую не проверена.</td>
+</tr>
+<tr class="even">
+<td>Wi-Fi недоступен</td>
+<td>Использовать USB и явно указать транспорт</td>
+<td>Серверная сборка и протокол обмена</td>
+</tr>
+<tr class="odd">
+<td>Проблема с клавиатурой</td>
+<td>Передавать ввод с компьютера или из браузера</td>
+<td>Обработка команд на устройстве</td>
+</tr>
+<tr class="even">
+<td>Сбой новой версии</td>
+<td>Показать возврат к предыдущей исправной программе</td>
+<td>Устойчивость установки</td>
+</tr>
+<tr class="odd">
+<td>WASM заменён нативным C</td>
+<td>Показать тип сборки и источник исполняемого файла</td>
+<td>Запуск отдельного нативного приложения. Изоляция WASM не продемонстрирована.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Возможные вопросы преподавателя</h2>
+<p><strong>Почему здесь нет загрузочного сектора 512 байт, адресов 0x7C00 и 0x10000?</strong> Они относились к варианту для BIOS и x86. На ESP32-S3 после сброса выполняется ROM. Он передаёт управление второй стадии, которая загружает образ для Xtensa. Реальную точку входа показать по карте сборки.</p>
+<p><strong>Какую часть загрузчика вы написали?</strong> Открыть соответствующий исходник и отметить собственные проверки, работу с сегментами и переход в ядро. Если использована модификация Espressif, показать отличия от исходника. ROM принадлежит производителю чипа.</p>
+<p><strong>Где заканчивается библиотека и начинается ядро?</strong> Показать код, который решает, какую задачу выполнять, кому принадлежит память и что произойдёт при ошибке. Назвать заимствованные компоненты. Если для сети используется отдельная FreeRTOS, указать на каком CPU и что она обслуживает.</p>
+<p><strong>Как доказать вытеснение?</strong> Первая задача выполняет бесконечный цикл без добровольной передачи управления. Вторая продолжает увеличивать счётчик. Таймер прерывает выполнение, ядро сохраняет контекст и выбирает следующую готовую задачу.</p>
+<p><strong>Чем опрос клавиатуры отличается от прерывания?</strong> При опросе драйвер сам инициирует чтение по расписанию. При прерывании аппаратное событие вызывает обработчик. У CardKB2 в режиме I²C можно периодически забирать байт и передавать его в очередь ввода.</p>
+<p><strong>Зачем приложению сервер?</strong> Сервер нужен для генерации и сборки. После установки калькулятор выполняет арифметику на микроконтроллере. Это видно при отключённой связи.</p>
+<p><strong>Почему выбран WASM?</strong> Можно компилировать C на ПК и задавать ограниченный интерфейс между программой и ОС. Интерпретатор, проверка границ и лимиты требуют отдельных испытаний. Нативный резерв имеет другую модель доверия.</p>
+<p><strong>Почему именно StickS3?</strong> Экран, кнопки, клавиатура и ИК-передатчик дают наблюдаемые эффекты. В примере с пультом пользовательская программа вызывает разрешённую системную операцию, а драйвер формирует сигнал. Если ИК не прошёл проверку, показать ввод и вывод на самой плате.</p>
+</article>
+<article hidden id="README_RU" data-name="Указатель файлов"><div class="over">Репозиторий / 14</div><h1>RespectOS</h1>
+<p><a href="#README">English</a> · <a href="#CONTEXT">Контекст для нового чата</a> · <a href="#DECISIONS">Все 80 решений</a></p>
+<p><strong>Лабораторная № 5 по операционным системам.</strong> Собственное ядро для M5Stack StickS3. Защита назначена на <strong>25 декабря 2026 года</strong>. Преподаватель согласовал демонстрацию на StickS3. Перенос на x86 отложен.</p>
+<p>После первого включения пользователь видит только чат. По запросу «Сделай калькулятор» сервер на ПК получает исходный код на C, компилирует его в WebAssembly и возвращает пакет <code>Calculator.hype</code>. Пользователь подтверждает требуемые права. Устройство устанавливает и запускает приложение. Проверка автономности проста — отключить ПК, перезапустить StickS3 и снова вычислить <code>6 + 7</code>.</p>
+<p><strong>Состояние на 20.12.2026.</strong> Завершено интервью. Этот комплект фиксирует проектные решения. Прошивка, сервер, готовые приложения, публичный репозиторий и результаты испытаний в него не входят. Название 0.1 обозначает цель разработки.</p>
+<h2>Где искать ответ</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Задача</th>
+<th>Документ</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Возобновить работу с нуля</td>
+<td><a href="#CONTEXT">Контекст проекта</a></td>
+</tr>
+<tr class="even">
+<td>Проверить, о чём договорились</td>
+<td><a href="#DECISIONS">Журнал ответов 1–80</a></td>
+</tr>
+<tr class="odd">
+<td>Разобраться в границах версии 0.1</td>
+<td><a href="#SPECIFICATION">Техническое задание</a></td>
+</tr>
+<tr class="even">
+<td>Распределить работу до защиты</td>
+<td><a href="#ROADMAP">Этапы, зависимости и условия перехода к резерву</a></td>
+</tr>
+<tr class="odd">
+<td>Понять устройство системы</td>
+<td><a href="#ARCHITECTURE">Архитектура и структура репозитория</a></td>
+</tr>
+<tr class="even">
+<td>Запустить плату, экран, CardKB2 и ИК</td>
+<td><a href="#HARDWARE">Распиновка и проверка оборудования</a></td>
+</tr>
+<tr class="odd">
+<td>Объяснить загрузку и вытеснение</td>
+<td><a href="#KERNEL">Загрузчик и ядро</a></td>
+</tr>
+<tr class="even">
+<td>Определить формат приложения</td>
+<td><a href="#HYPE">Контейнер HYPE</a></td>
+</tr>
+<tr class="odd">
+<td>Понять, какие вызовы доступны приложению</td>
+<td><a href="#SDK">SDK и разрешения</a></td>
+</tr>
+<tr class="even">
+<td>Подготовить генерацию и веб-панель</td>
+<td><a href="#SERVER">Сервер</a></td>
+</tr>
+<tr class="odd">
+<td>Связать ПК и устройство</td>
+<td><a href="#PROTOCOL">Протокол обмена</a></td>
+</tr>
+<tr class="even">
+<td>Проверить работу перед защитой</td>
+<td><a href="#TESTS">Сценарии испытаний</a></td>
+</tr>
+<tr class="odd">
+<td>Отрепетировать выступление</td>
+<td><a href="#DEFENSE">Демонстрация и вопросы преподавателя</a></td>
+</tr>
+<tr class="even">
+<td>Внести изменения в проект</td>
+<td><a href="#AGENTS">Правила для разработчика и агента</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2>Что сделать первым</h2>
+<ol type="1">
+<li>Получить воспроизводимую загрузку на реальном StickS3 и записать адрес входа в ядро.</li>
+<li>Доказать вытеснение на двух задачах. Одна из них не должна добровольно передавать управление.</li>
+<li>Провести один и тот же калькулятор через сборку на ПК, упаковку, передачу, запуск и перезагрузку устройства. Затем заменить исходник в этом испытании результатом реальной генерации.</li>
+</ol>
+<p>Базовые решения согласованы. Низкоуровневые детали, помеченные как предложения, можно уточнять по результатам измерений. Лицензия собственного кода — <a href="#LICENSE">MIT</a>.</p>
+</article>
+<article hidden id="README" data-name="English README"><div class="over">Репозиторий / 15</div><h1>RespectOS</h1>
+<p><a href="#README_RU">Русская версия</a> · <a href="#CONTEXT">Project handoff</a> · <a href="#DECISIONS">Design decisions</a></p>
+<p><strong>Design for a small operating system on M5Stack StickS3.</strong> A new device opens a single chat terminal. Ask for a calculator, grant permissions and run the resulting application on the device. A paired computer generates and compiles the program. Once installed, a local application should survive a reboot and work without the computer.</p>
+<p><strong>Status on 20 December 2026</strong> — design documents for the 0.1 lab demonstration, scheduled for 25 December. This archive contains no firmware, compiled packages or test results. No build command is available yet.</p>
+<h2>Design</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>Area</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Boot</td>
+<td>Custom second-stage loader after the ESP32-S3 ROM. A modified vendor second stage is the schedule fallback.</td>
+</tr>
+<tr class="even">
+<td>Kernel</td>
+<td>C and Xtensa assembly, preemptive scheduling on one CPU, per-task resource accounting.</td>
+</tr>
+<tr class="odd">
+<td>User space</td>
+<td>One foreground app, background services, local shell and English/Russian input.</td>
+</tr>
+<tr class="even">
+<td>Apps</td>
+<td>C compiled to WebAssembly on the host. A <code>.hype</code> package carries executable code, a manifest and optional assets.</td>
+</tr>
+<tr class="odd">
+<td>Connectivity</td>
+<td>Wi-Fi preferred. A wired transport keeps installation testable while the Wi-Fi port is under development.</td>
+</tr>
+<tr class="even">
+<td>Host</td>
+<td>Python, FastAPI, paired devices, replaceable AI provider, web UI and version history.</td>
+</tr>
+<tr class="odd">
+<td>Future</td>
+<td>A hardware abstraction layer keeps a future x86 port possible. No x86 build is claimed.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Start here</h2>
+<p>Read the <a href="#SPECIFICATION">acceptance criteria</a>, <a href="#HARDWARE">hardware notes</a> and <a href="#ROADMAP">implementation order</a>. The first milestone is a boot trace and two tasks switching on a timer. The first end-to-end milestone is a calculator installed from a package without reflashing the OS.</p>
+<p>The <a href="#README_RU">Russian index</a> links to the full design, test plan and demonstration script. Implementation comments should be minimal and in English. Original work uses the <a href="#LICENSE">MIT license</a>. Third-party code and firmware retain their own licenses.</p>
+</article>
+<article hidden id="AGENTS" data-name="Разработка"><div class="over">Репозиторий / 16</div><h1>RespectOS · работа с репозиторием</h1>
+<h2>Как продолжить</h2>
+<ol type="1">
+<li>Сверь <code>CONTEXT.md</code>, <code>docs/DECISIONS.md</code>, <code>docs/ROADMAP.md</code> и <code>docs/TESTS.md</code> с текущей веткой и фактическими файлами. Зафиксируй, какой результат уже проверен и на чём. Не повторяй интервью без новой неопределённости.</li>
+<li>Выбери первый неподтверждённый этап, от которого зависит следующий. Проверяй аппаратные сведения по <code>docs/HARDWARE.md</code> и первичной документации именно для StickS3.</li>
+<li>Вноси изменения по компонентам. Сначала рабочая сборка и демонстрация, затем подробное объяснение. В коде минимум комментариев на английском. Документация на русском, README на двух языках.</li>
+<li>После проверки компонента запиши условия и результат теста. В Git делай отдельный коммит этого компонента, включая только относящиеся к нему файлы. Сохраняй пользовательские изменения и не затрагивай соседние учебные работы.</li>
+</ol>
+<h2>Границы проекта</h2>
+<ul>
+<li>Цель — собственное ядро на C с ассемблером Xtensa, вытеснение по таймеру и собственная вторая стадия. Резервные варианты описаны в журнале. Не заменяй ядро приложением поверх FreeRTOS. Если проверяется отдельный сетевой CPU, документируй его отдельно.</li>
+<li>Первый порт — StickS3. Общие модули не должны зависеть от регистров Xtensa. Не трать время на реализацию x86 до завершения основной цели.</li>
+<li>Сохрани единственный встроенный чат и локальные команды. Демонстрационные пакеты хранятся отдельно. Показывай только действительные этапы работы модели, компилятора и устройства.</li>
+<li>Цепочка приложения — C → WASM → HYPE. Нативный резерв обозначай отдельно. Не запускай непроверенные нативные программы с правами ядра. При изменении SDK обновляй описание импортов, упаковщик и проверки совместимости.</li>
+<li>Не отправляй в Git ключи провайдеров, сетевые пароли, данные сопряжения, частные запросы и дампы. Сохраняй лицензии зависимостей.</li>
+</ul>
+<h2>Что должно остаться после сеанса</h2>
+<p>Назови изменённый компонент, команды и результаты проверок, незакрытые ограничения, следующую воспроизводимую проверку. Различай проверку на компьютере, испытание на физической плате и неподтверждённое проектное решение. После заметных изменений обнови <code>CONTEXT.md</code>. При частичном результате оставь инструкции, позволяющие продолжить без восстановления контекста по переписке.</p>
+</article>
+<article hidden id="LICENSE" data-name="MIT License"><div class="over">Репозиторий / 17</div><h1>MIT License</h1><pre class="lic">MIT License
+
+Copyright (c) 2026 RespectOS contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+</pre></article>
+
+</main>
+<script>
+const $=q=>document.querySelector(q), $$=q=>Array.from(document.querySelectorAll(q));
+const pages=$$('article'),search=$('#query'),out=$('#results');
+const entries=$$('article h1,article h2,article h3,article p,article li,article tbody tr').map((e,i)=>{e.id=e.id||'p'+i;return [e,Array.from(e.cells||[]).map(c=>c.textContent.trim()).join(' · ')||e.textContent.trim()]});
+function closeNav(){document.body.classList.remove('open')}
+function show(){
+  closeNav();out.hidden=true;search.value='';$$('.hit').forEach(t=>t.classList.remove('hit'));
+  const k=location.hash.slice(1),target=document.getElementById(k),current=(target&&target.closest('article'))||$('#home');
+  pages.forEach(n=>n.hidden=n!==current);
+  $$('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+current.id));
+  document.title=current.dataset.name+' · RespectOS'; window.scrollTo(0,0);
+  if(target&&target!==current&&target.closest('article')){target.classList.add('hit');target.scrollIntoView({block:'center'})}
+}
+window.addEventListener('hashchange',show);
+document.addEventListener('click', e=>{let a=e.target.closest('a');if(a&&a.hash&&a.hash===location.hash){e.preventDefault();show()}});
+$('#toggle').onclick=()=>document.body.classList.toggle('open');$('#shade').onclick=closeNav;
+$('#print').onclick=()=>window.print();
+$('#jump').onsubmit=e=>{e.preventDefault();location.hash='q'+Number($('#num').value);show()};
+function find(){
+  let s=search.value.trim().toLowerCase();if(!s){show();return}
+  let num=s.match(/^№?\s*(\d{1,2})$/);
+  let rows=entries.filter(([e,t])=>num?e.id==='q'+Number(num[1]):t.toLowerCase().includes(s));
+  pages.forEach(p=>p.hidden=true);out.hidden=false;out.replaceChildren();let h=document.createElement('h2');h.textContent=rows.length?'Найдено совпадений — '+rows.length:'Совпадений нет';out.append(h);
+  rows.forEach(([e,t])=>{let a=document.createElement('a'),b=document.createElement('b');a.href='#'+e.id;b.textContent=e.closest('article').dataset.name;a.append(b,document.createTextNode(t));out.append(a)});window.scrollTo(0,0)
+}
+search.oninput=find;
+document.onkeydown=e=>{if(e.key==='Escape'){if(!out.hidden)show();closeNav()}};
+const checks=$$('.task-list input'),key='respectos.tests.2026.12.20';function count(){$('#progress').textContent='Отмечено '+checks.filter(e=>e.checked).length+' из '+checks.length}
+try{let v=JSON.parse(localStorage.getItem(key)||'[]');checks.forEach((c,i)=>c.checked=!!v[i])}catch(e){$('#hint').textContent='Отметки доступны до закрытия страницы'}
+checks.forEach(c=>c.onchange=()=>{count();try{localStorage.setItem(key,JSON.stringify(checks.map(e=>e.checked)))}catch(e){$('#hint').textContent='Отметки доступны до закрытия страницы'}});count();show();
+</script></body></html>
