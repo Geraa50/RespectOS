@@ -4,6 +4,19 @@
 
 **Дата составления — 20.12.2026. Испытания устройства не проводились в рамках подготовки документации.** Пустой флажок означает отсутствие подтверждённого результата. Отмечать его только после проверки, с указанием версии и доказательства в журнале.
 
+## Предварительная проверка инструментария · 20.12.2026
+
+Ubuntu, исходная ревизия `5947a34`. Плата StickS3 не обнаружена в `lsusb`, портов `ttyACM*` и `ttyUSB*` нет. T01 остаётся открытым. Кросс-компилятор PlatformIO `espressif/toolchain-xtensa-esp32s3@12.2.0+20230208` собрал пустой объект (`xtensa-esp32s3-elf-gcc -ffreestanding -x c -c /dev/null -o probe.o`). Линковка и загрузка не проверены.
+
+На ПК проверена цепочка C → WASM → Wasmtime. В пустом временном каталоге с файлом `probe.c`, содержащим `int add(int a,int b){return a+b;}`, выполнить:
+
+```bash
+uv run --no-project --with ziglang==0.13.0 python -m ziglang cc -target wasm32-freestanding -nostdlib -Wl,--no-entry -Wl,--export=add probe.c -o probe.wasm
+uv run --no-project --with wasmtime==30.0.0 python -c 'import wasmtime as w; s=w.Store(); m=w.Module.from_file(s.engine,"probe.wasm"); print(m.imports,w.Instance(s,m,[]).exports(s)["add"](s,6,7))'
+```
+
+Наблюдение: `[] 13` (нет импортов, сумма верна). Это проверка компилятора, без SDK и пакета HYPE. Следующая проверка — модуль с `app_start`, `app_event`, `app_stop` и явно разрешённым импортом SDK.
+
 ## Чек-лист
 
 - [ ] **T01 · Загрузка.** Выполнить холодный старт. Сопоставить адрес входа в журнале с картой образа. Показать собственные изменения второй стадии и зафиксировать, какой вариант использован.
