@@ -38,6 +38,7 @@ void kernel_main(const struct early_console *early)
     console = early;
     console->entered();
     if (!heap_probe(console)) return;
+    if (console->splash) console->splash();
     frames[0] = cpu_context(stacks[0], sizeof stacks[0], first);
     frames[1] = cpu_context(stacks[1], sizeof stacks[1], second);
     cpu_start(frames[0]);

@@ -1,5 +1,6 @@
 #include "image.h"
 #include "hal/early.h"
+#include "graphics/splash.h"
 
 extern const uint8_t image_start[], image_end[];
 
@@ -33,6 +34,18 @@ static void memory(uint32_t cycles, uint32_t peak, uint32_t remaining, uint32_t 
     early_puts(line);
 }
 
+static void splash(void)
+{
+    struct mono_frame frame;
+    if (!display_init()) {
+        early_puts("LCD: M5PM1 error\r\n");
+        return;
+    }
+    splash_render(&frame);
+    display_present(&frame);
+    early_puts("LCD: 240x135 sent\r\n");
+}
+
 void boot_main(void)
 {
     struct image img;
@@ -51,6 +64,6 @@ void boot_main(void)
     hex(line + 9, img.load + img.size);
     hex(line + 24, img.entry);
     early_puts(line);
-    static const struct early_console console = {kernel_marker, sample, memory};
+    static const struct early_console console = {kernel_marker, sample, memory, splash};
     ((void (*)(const struct early_console *))img.entry)(&console);
 }
