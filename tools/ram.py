@@ -39,8 +39,18 @@ def shell_test(stream):
         return reply
 
     stream.timeout = 2
-    info = rb'RespectOS dev \| CPU=1 tasks=2 switches=0x([0-9a-f]{8})'
-    before = request('/info', info)
+    info = (rb'RespectOS dev  \[1/3\]\r\nStickS3 / ESP32-S3\r\nCPU Hz: [1-9]\d*'
+            rb'\r\nUptime s: (\d+)\r\nActive cores: 1 \| USB Serial/JTAG'
+            rb'\r\nWi-Fi: off \| Battery: n/a\r\nFS: n/a \| WASM: n/a'
+            rb'\r\ninfo 2: tasks  info 3: heap')
+    tasks = (rb'Tasks  \[2/3\]\r\nTasks: 2\r\nSwitches: (\d+)\r\nA counter: (\d+)'
+             rb'\r\nB terminal: (\d+)\r\nStack bytes each: 2048')
+    heap = (rb'Heap bytes  \[3/3\]\r\nArena: 4096\r\nFree: 4080\r\nLargest: 4080'
+            rb'\r\nProbe owner 1 peak: 2048\r\nProbe owner 1 live: 0\r\nPSRAM: not initialized')
+    first = request('/info', info)
+    before = request('info 2', tasks)
+    request('/info 3', heap)
+    request('info 4', b'ERR info: 1-3')
     request('color 0', b'OK')
     request('/color 10', b'OK')
     for arg in (' 99', ' x', ''):
@@ -50,10 +60,15 @@ def shell_test(stream):
     request('/echo Приветя\b', 'Привет'.encode())
     request('echo \x07ignored\x1b\x0bGhbdtnz\b\x0b!', 'Привет!'.encode())
     request('/add 2147483647 1', b'ERR add')
-    time.sleep(0.1)
-    after = request('info', info)
-    if int(re.match(info, after)[1], 16) <= int(re.match(info, before)[1], 16):
-        raise SystemExit('Switch counter did not advance')
+    request('/mem', heap)
+    time.sleep(1.1)
+    after = request('/ps', tasks)
+    for a, b in zip(re.match(tasks, before).groups(), re.match(tasks, after).groups()):
+        if not 0 < (int(b) - int(a)) % (1 << 32) < (1 << 31):
+            raise SystemExit('Task counter did not advance')
+    last = request('info', info)
+    if int(re.match(info, last)[1]) <= int(re.match(info, first)[1]):
+        raise SystemExit('Uptime did not advance')
 
 
 def main(port, t02=False, heap=False, lcd=False, shell=False):

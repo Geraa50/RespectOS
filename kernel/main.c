@@ -3,6 +3,7 @@
 #include "shell/terminal.h"
 #include "shell/input.h"
 #include "graphics/console.h"
+#include "heap.h"
 
 static _Alignas(16) uint8_t stacks[2][2048];
 static void *frames[2];
@@ -11,7 +12,11 @@ static const struct early_console *console;
 static int lcd;
 static volatile unsigned head, tail;
 static volatile enum action events[8];
-extern int heap_probe(const struct early_console *early);
+static heap_cell arena[256];
+static struct heap pool;
+static uint32_t hz, previous, remainder;
+static volatile uint32_t seconds;
+extern int heap_probe(const struct early_console *early, struct heap *pool);
 
 static void first(void)
 {
@@ -24,14 +29,47 @@ static void output(const char *text)
     if (lcd) screen_output(text);
 }
 
-static void info(void)
+static void metric(const char *label, uint32_t n)
 {
-    char value[9];
-    uint32_t n = switches;
-    for (int i = 7; i >= 0; --i, n >>= 4) value[i] = "0123456789abcdef"[n & 15];
-    value[8] = 0;
-    output("RespectOS dev | CPU=1 tasks=2 switches=0x");
-    output(value);
+    char value[11];
+    char *p = value + sizeof value;
+    *--p = 0;
+    do { *--p = '0' + n % 10; n /= 10; } while (n);
+    output(label);
+    output(p);
+}
+
+static void info(unsigned page)
+{
+    if (page == 1) {
+        output("RespectOS dev  [1/3]\r\n");
+        output(cpu_platform());
+        if (hz) {
+            metric("\r\nCPU Hz: ", hz);
+            metric("\r\nUptime s: ", seconds);
+        } else output("\r\nCPU Hz: n/a\r\nUptime s: n/a");
+        output("\r\nActive cores: 1 | USB Serial/JTAG");
+        output("\r\nWi-Fi: off | Battery: n/a");
+        output("\r\nFS: n/a | WASM: n/a");
+        output("\r\ninfo 2: tasks  info 3: heap");
+    } else if (page == 2) {
+        uint32_t a = counts[0], b = counts[1], ticks = switches;
+        output("Tasks  [2/3]");
+        metric("\r\nTasks: ", sizeof frames / sizeof frames[0]);
+        metric("\r\nSwitches: ", ticks);
+        metric("\r\nA counter: ", a);
+        metric("\r\nB terminal: ", b);
+        metric("\r\nStack bytes each: ", sizeof stacks[0]);
+    } else {
+        struct space space = heap_space(&pool);
+        output("Heap bytes  [3/3]");
+        metric("\r\nArena: ", sizeof arena);
+        metric("\r\nFree: ", space.available);
+        metric("\r\nLargest: ", space.largest);
+        metric("\r\nProbe owner 1 peak: ", pool.owners[1].peak);
+        metric("\r\nProbe owner 1 live: ", pool.owners[1].bytes);
+        output("\r\nPSRAM: not initialized");
+    }
 }
 
 static void poll_buttons(void)
@@ -100,6 +138,13 @@ static void second(void)
 
 void *kernel_tick(void *frame)
 {
+    uint32_t now = cpu_cycles();
+    remainder += now - previous;
+    previous = now;
+    while (hz && remainder >= hz) {
+        remainder -= hz;
+        ++seconds;
+    }
     poll_buttons();
     uint32_t current = switches & 1u;
     frames[current] = frame;
@@ -109,9 +154,11 @@ void *kernel_tick(void *frame)
 
 void kernel_main(const struct early_console *early)
 {
+    hz = cpu_hz();
+    previous = cpu_cycles();
     console = early;
     console->entered();
-    if (!heap_probe(console)) return;
+    if (!heap_init(&pool, arena, sizeof arena / sizeof arena[0]) || !heap_probe(console, &pool)) return;
     if (console->splash) lcd = console->splash();
     frames[0] = cpu_context(stacks[0], sizeof stacks[0], first);
     frames[1] = cpu_context(stacks[1], sizeof stacks[1], second);

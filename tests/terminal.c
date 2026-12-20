@@ -9,7 +9,7 @@ static void write_text(const char *text)
     strcat(output, text);
 }
 
-static void info(void) { write_text("info"); }
+static void info(unsigned page) { write_text(page == 1 ? "info" : page == 2 ? "tasks" : "heap"); }
 static unsigned current = 15;
 static void color(unsigned index) { current = index; }
 static struct terminal t = {.write = write_text, .info = info, .color = color};
@@ -27,6 +27,13 @@ static void check(const char *line, const char *want)
 int main(void)
 {
     check("/info", "info");
+    check("info 2", "tasks");
+    check("/info 3", "heap");
+    check("/info 0", "ERR info: 1-3");
+    check("info 2 3", "ERR info: 1-3");
+    check("/ps", "tasks");
+    check("/mem", "heap");
+    check("mem", "Offline: server unavailable");
     check("color 0", "OK");
     assert(current == 0);
     check("/color 10", "OK");

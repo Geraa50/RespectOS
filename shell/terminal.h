@@ -5,7 +5,7 @@ struct terminal {
     char line[128];
     unsigned length, rejected, cr;
     void (*write)(const char *);
-    void (*info)(void);
+    void (*info)(unsigned page);
     void (*submitted)(const char *);
     void (*prompt)(const char *);
     void (*color)(unsigned index);

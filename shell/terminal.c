@@ -69,7 +69,14 @@ static void execute(struct terminal *t)
     }
     else if (equal(cmd, "help")) t->write("help clear echo info add color");
     else if (equal(cmd, "clear")) t->write("\033[2J\033[H");
-    else if (equal(cmd, "info") && !*spaces(args)) t->info();
+    else if (equal(cmd, "info")) {
+        int32_t page = 1;
+        if (*spaces(args) && (!number(&args, &page) || *args || page < 1 || page > 3))
+            t->write("ERR info: 1-3");
+        else t->info(page);
+    }
+    else if (slash && equal(cmd, "ps") && !*spaces(args)) t->info(2);
+    else if (slash && equal(cmd, "mem") && !*spaces(args)) t->info(3);
     else if (slash) t->write("ERR command");
     else if (*cmd) t->write("Offline: server unavailable");
 }

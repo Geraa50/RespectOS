@@ -9,6 +9,10 @@ static uintptr_t low[2], high[2];
 static void (*tasks[2])(void);
 static unsigned started;
 
+const char *cpu_platform(void) { return "host"; }
+uint32_t cpu_hz(void) { return 40000000; }
+uint32_t cpu_cycles(void) { return 0; }
+
 static void entered(void)
 {
     started = 1;
