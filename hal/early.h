@@ -10,7 +10,7 @@ struct early_console {
     int (*splash)(void);
     int (*read_byte)(void);
     void (*write_text)(const char *);
-    void (*rows)(unsigned, unsigned, const uint8_t (*)[SCREEN_W / 8]);
+    row_writer rows;
     unsigned (*buttons)(void);
 };
 void buttons_init(void);

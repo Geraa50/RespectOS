@@ -10,7 +10,9 @@ static void write_text(const char *text)
 }
 
 static void info(void) { write_text("info"); }
-static struct terminal t = {.write = write_text, .info = info};
+static unsigned current = 15;
+static void color(unsigned index) { current = index; }
+static struct terminal t = {.write = write_text, .info = info, .color = color};
 
 static void check(const char *line, const char *want)
 {
@@ -25,6 +27,17 @@ static void check(const char *line, const char *want)
 int main(void)
 {
     check("/info", "info");
+    check("color 0", "OK");
+    assert(current == 0);
+    check("/color 10", "OK");
+    check("color 99", "ERR color");
+    check("color x", "ERR color");
+    check("color", "ERR color");
+    check("/color 3 4", "ERR color");
+    check("color -1", "ERR color");
+    assert(current == 10);
+    check("color 15", "OK");
+    assert(current == 15);
     check("echo Привет!я\b", "Привет!");
     check("/echo А🙂\177 Б", "А Б");
     check("echo \xed\xa0\x80", "ERR input");

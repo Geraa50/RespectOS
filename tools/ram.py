@@ -41,6 +41,11 @@ def shell_test(stream):
     stream.timeout = 2
     info = rb'RespectOS dev \| CPU=1 tasks=2 switches=0x([0-9a-f]{8})'
     before = request('/info', info)
+    request('color 0', b'OK')
+    request('/color 10', b'OK')
+    for arg in (' 99', ' x', ''):
+        request('color' + arg, b'ERR color')
+    request('color 15', b'OK')
     request('add 6 7', b'13')
     request('/echo Приветя\b', 'Привет'.encode())
     request('echo \x07ignored\x1b\x0bGhbdtnz\b\x0b!', 'Привет!'.encode())

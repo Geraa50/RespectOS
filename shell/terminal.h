@@ -8,6 +8,7 @@ struct terminal {
     void (*info)(void);
     void (*submitted)(const char *);
     void (*prompt)(const char *);
+    void (*color)(unsigned index);
 };
 
 void terminal_feed(struct terminal *t, uint8_t c);

@@ -5,9 +5,11 @@
 static struct mono_frame lcd;
 static unsigned painted;
 
-static void capture(unsigned y, unsigned count, const uint8_t rows[][SCREEN_W / 8])
+static struct ink seen[SCREEN_H];
+static void capture(unsigned y, unsigned count, const uint8_t rows[][SCREEN_W / 8], struct ink colors)
 {
     assert(y + count <= SCREEN_H);
+    for (unsigned i = y; i < y + count; ++i) seen[i] = colors;
     memcpy(lcd.rows + y, rows, count * sizeof rows[0]);
     painted += count;
 }
@@ -42,4 +44,14 @@ int main(void)
     screen_output("\033[2J\033[H");
     screen_flush("", 0);
     assert(!memcmp(&lcd, &blank, sizeof lcd));
+    for (unsigned i = 0; i < 16; ++i) {
+        painted = 0;
+        screen_color(i);
+        screen_flush("", 0);
+        assert(painted == 120 && seen[0].text == 0xffff);
+        assert(seen[15].text != seen[15].background);
+        assert(seen[15].text == seen[134].text);
+        if (!i) assert(!seen[15].text && seen[15].background == 0xffff);
+    }
+    assert(seen[15].text == 0xffff && !seen[15].background);
 }

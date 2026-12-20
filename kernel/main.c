@@ -57,6 +57,7 @@ static void second(void)
     int redraw = 0;
     term.write = output;
     term.prompt = console->write_text;
+    term.color = screen_color;
     term.info = info;
     for (;;) {
         ++counts[1];

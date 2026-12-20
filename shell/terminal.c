@@ -58,7 +58,16 @@ static void execute(struct terminal *t)
     if (*args) *args++ = 0;
     if (equal(cmd, "echo")) t->write(args);
     else if (equal(cmd, "add")) add(t, args);
-    else if (equal(cmd, "help")) t->write("help clear echo info add");
+    else if (equal(cmd, "color")) {
+        int32_t index;
+        if (!number(&args, &index) || *args || index < 0 || index > 15 || !t->color)
+            t->write("ERR color");
+        else {
+            t->color(index);
+            t->write("OK");
+        }
+    }
+    else if (equal(cmd, "help")) t->write("help clear echo info add color");
     else if (equal(cmd, "clear")) t->write("\033[2J\033[H");
     else if (equal(cmd, "info") && !*spaces(args)) t->info();
     else if (slash) t->write("ERR command");

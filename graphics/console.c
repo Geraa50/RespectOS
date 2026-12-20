@@ -5,6 +5,20 @@ static row_writer writer;
 static uint8_t history[LINES][COLS];
 static unsigned row, col, dirty;
 static unsigned in_menu;
+static unsigned color_index;
+static const struct ink palette[16] = {
+    {0x0000, 0xffff}, {0x0015, 0xffff}, {0x0540, 0}, {0x0555, 0},
+    {0xa800, 0xffff}, {0xa815, 0xffff}, {0xaaa0, 0}, {0xad55, 0},
+    {0x52aa, 0xffff}, {0x529f, 0xffff}, {0x57ea, 0}, {0x57ff, 0},
+    {0xfaaa, 0}, {0xfabf, 0}, {0xffea, 0}, {0xffff, 0}
+};
+
+void screen_color(unsigned index)
+{
+    if (index >= 16) return;
+    color_index = index;
+    dirty = (1u << LINES) - 1;
+}
 
 /* Five columns per glyph, low bit at the top. */
 static const uint8_t font[][5] = {
@@ -79,7 +93,7 @@ static void paint(unsigned y, const uint8_t *chars, unsigned height, int inverse
                 if (bits & (1u << j)) pixels[(height-7)/2+j][x/8] ^= 1u << (x%8);
         }
     }
-    writer(y, height, pixels);
+    writer(y, height, pixels, palette[in_menu || y == 0 ? 15 : color_index]);
 }
 
 static void clear(void)
@@ -105,17 +119,19 @@ void screen_mode(unsigned menu, unsigned russian)
     };
     static const uint8_t footer[COLS+1] = "  Hold A to return to terminal";
     paint(0, titles[!!russian], 15, 1);
-    if (menu && !in_menu) {
+    unsigned previous = in_menu;
+    in_menu = menu;
+    if (menu && !previous) {
         for (unsigned i = 0; i < LINES; ++i)
             paint(15 + i * HEIGHT, options[i], HEIGHT, 0);
         paint(115, footer, 20, 1);
-    } else if (!menu && in_menu) dirty = (1u << LINES) - 1;
-    in_menu = menu;
+    } else if (!menu && previous) dirty = (1u << LINES) - 1;
 }
 
 void screen_start(row_writer send)
 {
     writer = send;
+    color_index = 15;
     clear();
     screen_mode(0, 0);
 }
