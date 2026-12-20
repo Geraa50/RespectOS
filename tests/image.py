@@ -1,5 +1,6 @@
 import ctypes as c
 from pathlib import Path
+from struct import unpack_from
 import unittest
 
 from tools.pack_kernel import pack
@@ -21,7 +22,10 @@ class ImageTest(unittest.TestCase):
         self.assertEqual(tuple(out), expected or (1, 2, 3))
 
     def test_kernel(self):
-        self.check(image, (base, base + 4, len(image) - 20))
+        elf = Path('build/kernel.elf').read_bytes()
+        self.assertEqual(elf[:6], b'\x7fELF\x01\x01')
+        entry, = unpack_from('<I', elf, 24)
+        self.check(image, (base, entry, len(image) - 20))
 
     def test_corruption(self):
         for i in range(len(image)):

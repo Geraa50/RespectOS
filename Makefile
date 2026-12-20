@@ -3,14 +3,14 @@ ESPTOOL ?= uv run --no-project --with esptool==4.9.0 esptool.py --chip esp32s3
 WARN = -Wall -Wextra -Werror
 LINK = $(CROSS)gcc $(WARN) -Os -I. -mabi=call0 -ffreestanding -nostdlib -fno-builtin -Wl,-Map,$@.map -T $<
 
-.PHONY: all test-image ram
+.PHONY: all test-image ram ram-t02 test-t02
 all: build/respect.bin
 
 build:
 	mkdir -p $@
 
-build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S kernel/main.c hal/early.h | build
-	$(LINK) -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
+build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h kernel/main.c hal/context.h hal/early.h | build
+	$(LINK) -DKERNEL -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 	$(CROSS)objcopy -O binary -j .text $< build/kernel.bin
@@ -29,6 +29,14 @@ test-image: build/kernel.rsk
 PORT ?= /dev/ttyACM0
 ram: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT)
+
+ram-t02: build/respect.bin
+	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --t02
+
+test-t02: build/respect.bin
+	$(CC) $(WARN) -std=c11 -I. kernel/main.c tests/switch.c -o build/test-switch
+	build/test-switch
+	uv run --no-project --with esptool==4.9.0 python -m tests.tick
 
 WASM = uv run --no-project --with wasmtime==30.0.0 python
 build/probe.wasm: sdk/examples/probe.c sdk/respect.h | build

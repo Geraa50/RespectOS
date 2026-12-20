@@ -1,6 +1,6 @@
-import sys
+import re
 import time
-from argparse import Namespace
+from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from struct import unpack_from
 
@@ -15,7 +15,21 @@ class BootPort(serial.Serial):
         return min(super().inWaiting(), 1)
 
 
-def main(port):
+def progress(trace):
+    samples = re.findall(rb'^T02 ([0-9a-f]{8}) ([0-9a-f]{8}) ([0-9a-f]{8})\r\n',
+                         trace, re.MULTILINE)
+    if len(samples) < 2:
+        return False
+    previous = (0, 0, 0)
+    for fields in samples:
+        current = tuple(int(field, 16) for field in fields)
+        if not current[0] & 1 or any(a <= b for a, b in zip(current, previous)):
+            raise ValueError(f'Invalid T02 counters: {previous} -> {current}')
+        previous = current
+    return True
+
+
+def main(port, t02=False):
     image = Path('build/kernel.rsk').read_bytes()
     load, entry, size = unpack_from('<III', image, 4)
     expected = (f'RespectOS: stage2 v1\r\n{load:08x}-{load+size:08x} '
@@ -29,11 +43,15 @@ def main(port):
         trace = bytearray()
         while time.monotonic() < deadline:
             trace.extend(stream.read(128))
-            if expected in trace:
+            _, marker, after = trace.partition(expected)
+            if marker and (not t02 or progress(after)):
                 print(trace.decode(errors='replace'), end='')
                 return
         raise SystemExit(f'Incomplete RAM boot trace: {trace[-256:]!r}')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    parser = ArgumentParser()
+    parser.add_argument('port')
+    parser.add_argument('--t02', action='store_true')
+    main(**vars(parser.parse_args()))

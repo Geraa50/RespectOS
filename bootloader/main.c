@@ -14,6 +14,15 @@ static void hex(char *dest, uint32_t n)
         dest[i] = "0123456789abcdef"[n & 15];
 }
 
+static void sample(uint32_t switches, uint32_t first, uint32_t second)
+{
+    static char line[] = "T02 00000000 00000000 00000000\r\n";
+    hex(line + 4, switches);
+    hex(line + 13, first);
+    hex(line + 22, second);
+    early_puts(line);
+}
+
 void boot_main(void)
 {
     struct image img;
@@ -32,5 +41,6 @@ void boot_main(void)
     hex(line + 9, img.load + img.size);
     hex(line + 24, img.entry);
     early_puts(line);
-    ((void (*)(early_marker))img.entry)(kernel_marker);
+    static const struct early_console console = {kernel_marker, sample};
+    ((void (*)(const struct early_console *))img.entry)(&console);
 }

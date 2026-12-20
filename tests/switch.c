@@ -1,0 +1,47 @@
+#include <assert.h>
+#include <stdlib.h>
+#include "hal/context.h"
+#include "hal/early.h"
+
+extern void kernel_main(const struct early_console *early);
+
+static uintptr_t low[2], high[2];
+static void (*tasks[2])(void);
+static unsigned started;
+
+static void entered(void)
+{
+    started = 1;
+}
+
+void *cpu_context(void *stack, size_t size, void (*entry)(void))
+{
+    static unsigned n;
+    assert(started && n < 2 && entry && size >= 128);
+    tasks[n] = entry;
+    low[n] = (uintptr_t)stack;
+    high[n] = low[n] + size;
+    assert(high[n] % 16 == 0);
+    ++n;
+    return stack;
+}
+
+_Noreturn void cpu_start(void *frame)
+{
+    assert(tasks[0] != tasks[1] && tasks[1]);
+    assert(high[0] <= low[1] || high[1] <= low[0]);
+    assert((uintptr_t)frame == low[0]);
+    int a, b, nested_a;
+    assert((uintptr_t)kernel_tick(&a) == low[1]);
+    assert(kernel_tick(&b) == &a);
+    assert(kernel_tick(&nested_a) == &b);
+    assert(kernel_tick(&b) == &nested_a);
+    exit(EXIT_SUCCESS);
+}
+
+int main(void)
+{
+    const struct early_console console = {.entered = entered};
+    kernel_main(&console);
+    return EXIT_FAILURE;
+}
