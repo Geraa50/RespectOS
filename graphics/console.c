@@ -4,7 +4,7 @@ enum { COLS = 38, LINES = 10, HEIGHT = 10 };
 static row_writer writer;
 static uint8_t history[LINES][COLS];
 static unsigned row, col, dirty;
-static unsigned in_menu;
+static unsigned in_menu, layout_ru;
 static unsigned color_index;
 static const struct ink palette[16] = {
     {0x0000, 0xffff}, {0x0015, 0xffff}, {0x0540, 0}, {0x0555, 0},
@@ -12,13 +12,6 @@ static const struct ink palette[16] = {
     {0x52aa, 0xffff}, {0x529f, 0xffff}, {0x57ea, 0}, {0x57ff, 0},
     {0xfaaa, 0}, {0xfabf, 0}, {0xffea, 0}, {0xffff, 0}
 };
-
-void screen_color(unsigned index)
-{
-    if (index >= 16) return;
-    color_index = index;
-    dirty = (1u << LINES) - 1;
-}
 
 /* Five columns per glyph, low bit at the top. */
 static const uint8_t font[][5] = {
@@ -93,7 +86,7 @@ static void paint(unsigned y, const uint8_t *chars, unsigned height, int inverse
                 if (bits & (1u << j)) pixels[(height-7)/2+j][x/8] ^= 1u << (x%8);
         }
     }
-    writer(y, height, pixels, palette[in_menu || y == 0 ? 15 : color_index]);
+    writer(y, height, pixels, palette[color_index]);
 }
 
 static void clear(void)
@@ -104,12 +97,17 @@ static void clear(void)
     dirty = (1u << LINES) - 1;
 }
 
-void screen_mode(unsigned menu, unsigned russian)
+static void paint_title(void)
 {
     static const uint8_t titles[][COLS+1] = {
         "RespectOS               EN   USB | RAM",
         "RespectOS               RU   USB | RAM"
     };
+    paint(0, titles[layout_ru], 15, 1);
+}
+
+static void paint_menu(void)
+{
     static const uint8_t options[LINES][COLS+1] = {
         [1] = "  SYSTEM MENU",
         [3] = "  B          Switch EN / RU",
@@ -118,14 +116,27 @@ void screen_mode(unsigned menu, unsigned russian)
         [8] = "  USB: Ctrl+G menu, Ctrl+K layout"
     };
     static const uint8_t footer[COLS+1] = "  Hold A to return to terminal";
-    paint(0, titles[!!russian], 15, 1);
-    unsigned previous = in_menu;
+    for (unsigned i = 0; i < LINES; ++i)
+        paint(15 + i * HEIGHT, options[i], HEIGHT, 0);
+    paint(115, footer, 20, 1);
+}
+
+void screen_color(unsigned index)
+{
+    if (index >= 16 || !writer) return;
+    color_index = index;
+    dirty = (1u << LINES) - 1;
+    paint_title();
+    if (in_menu) paint_menu();
+}
+
+void screen_mode(unsigned menu, unsigned russian)
+{
+    layout_ru = !!russian;
+    paint_title();
+    if (menu && !in_menu) paint_menu();
+    if (!menu && in_menu) dirty = (1u << LINES) - 1;
     in_menu = menu;
-    if (menu && !previous) {
-        for (unsigned i = 0; i < LINES; ++i)
-            paint(15 + i * HEIGHT, options[i], HEIGHT, 0);
-        paint(115, footer, 20, 1);
-    } else if (!menu && previous) dirty = (1u << LINES) - 1;
 }
 
 void screen_start(row_writer send)

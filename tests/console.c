@@ -48,10 +48,22 @@ int main(void)
         painted = 0;
         screen_color(i);
         screen_flush("", 0);
-        assert(painted == 120 && seen[0].text == 0xffff);
+        assert(painted == SCREEN_H);
+        assert(seen[0].text == seen[15].text);
         assert(seen[15].text != seen[15].background);
         assert(seen[15].text == seen[134].text);
         if (!i) assert(!seen[15].text && seen[15].background == 0xffff);
     }
     assert(seen[15].text == 0xffff && !seen[15].background);
+    screen_mode(0, 1);
+    screen_color(10);
+    screen_flush("", 0);
+    struct mono_frame ru = lcd;
+    screen_mode(1, 1);
+    for (unsigned y = 0; y < SCREEN_H; ++y)
+        assert(seen[y].text == 0x57ea && seen[y].background == 0);
+    screen_mode(0, 1);
+    screen_flush("", 0);
+    assert(!memcmp(&ru, &lcd, sizeof ru));
+    assert(memcmp(ru.rows, blank.rows, 15 * sizeof ru.rows[0]));
 }
