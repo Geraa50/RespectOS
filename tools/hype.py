@@ -69,6 +69,13 @@ def validate(raw, code):
     if type(kib) is not int or not 64 <= kib <= 256:
         raise ValueError('invalid memory quota')
     check_module(code, kib)
+    if meta['id'] == 'calc':
+        profile = (Path(__file__).resolve().parents[1] / 'sdk/examples/calc.json').read_bytes()
+        if not re.fullmatch(r'0\.1\.[0-9]', meta['version']) or raw != profile.replace(
+                b'0.1.0', meta['version'].encode()):
+            raise ValueError('invalid calculator profile')
+        if w.Module(w.Engine(), code).imports:
+            raise ValueError('calculator imports forbidden')
     return meta
 
 

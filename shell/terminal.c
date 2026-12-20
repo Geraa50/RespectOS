@@ -30,15 +30,24 @@ static int number(char **input, int32_t *out)
     return 1;
 }
 
-static void add(struct terminal *t, char *args)
+static void arithmetic(struct terminal *t, char *args, int calc)
 {
-    int32_t a, b;
-    if (!number(&args, &a) || !number(&args, &b) || *args ||
+    int32_t a, b, sum;
+    if (calc) {
+        if (!number(&args, &a) || !args[0] || args[1] != ' ') goto invalid;
+        unsigned op = *args++;
+        if (!number(&args, &b) || *args || a < INT16_MIN || a > INT16_MAX ||
+            b < INT16_MIN || b > INT16_MAX || !t->calculate ||
+            !t->calculate(op, ((uint32_t)a << 16) | (uint16_t)b, &sum)) {
+invalid:
+            t->write("ERR calc");
+            return;
+        }
+    } else if (!number(&args, &a) || !number(&args, &b) || *args ||
         (b > 0 && a > INT32_MAX - b) || (b < 0 && a < INT32_MIN - b)) {
         t->write("ERR add");
         return;
-    }
-    int32_t sum = a + b;
+    } else sum = a + b;
     uint32_t n = sum < 0 ? 0u - (uint32_t)sum : (uint32_t)sum;
     char text[12];
     char *p = text + sizeof text;
@@ -57,7 +66,8 @@ static void execute(struct terminal *t)
     while (*args && *args != ' ') ++args;
     if (*args) *args++ = 0;
     if (equal(cmd, "echo")) t->write(args);
-    else if (equal(cmd, "add")) add(t, args);
+    else if (equal(cmd, "add")) arithmetic(t, args, 0);
+    else if (slash && equal(cmd, "calc")) arithmetic(t, args, 1);
     else if (equal(cmd, "color")) {
         int32_t index;
         if (!number(&args, &index) || *args || index < 0 || index > 15 || !t->color)

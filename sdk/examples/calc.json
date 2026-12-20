@@ -1,0 +1,1 @@
+{"id":"calc","name":"Calculator","sdk_version":"0.1","runtime":"wasm32","entry":"app_start","permissions":[],"memory_limit_kib":64,"background":false,"commands":[],"assets":[],"version":"0.1.0"}

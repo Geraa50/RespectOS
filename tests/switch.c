@@ -5,6 +5,8 @@
 #include "runtime/package.h"
 
 void vm_init(void) {}
+int calculate(unsigned op, unsigned operands, int32_t *answer)
+{ (void)op; (void)operands; (void)answer; abort(); }
 int package_command(const char *cmd, const char *args, struct frame_result *f)
 { (void)cmd; (void)args; (void)f; abort(); }
 

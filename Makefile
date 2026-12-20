@@ -14,6 +14,7 @@ test-heap: | build
 	build/test-heap
 
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h hal/display.h
+build/kernel.elf: sdk/examples/calc.json
 build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
 	$(LINK) -DKERNEL -DMAIN=kernel_main -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
 

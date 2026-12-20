@@ -4,7 +4,7 @@
 
 **Design for a small operating system on M5Stack StickS3.** A new device opens a single chat terminal. Ask for a calculator, grant permissions and run the resulting application on the device. A paired computer generates and compiles the program. Once installed, a local application should survive a reboot and work without the computer.
 
-**21 December 2026:** The custom kernel ran all eight commands and an external Wasm3 graphics probe on StickS3. USB installation, replacement and rejection tests use one volatile RAM slot. See [build instructions](docs/KERNEL.md), [HYPE](docs/HYPE.md) and [test log](docs/TESTS.md).
+**21 December 2026:** The custom kernel ran all eight commands and external Wasm3 programs on StickS3. USB installation uses separate volatile slots for graphics and calculator probes. See [build instructions](docs/KERNEL.md), [HYPE](docs/HYPE.md) and [test log](docs/TESTS.md).
 
 ## Design
 

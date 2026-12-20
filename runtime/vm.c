@@ -34,6 +34,13 @@ static int abi(IM3Function fn, unsigned args, unsigned results)
 const char *vm_run(const uint8_t *code, unsigned length, unsigned value,
                    struct frame_result *frames)
 {
+    return vm_event(code, length, 1, value, frames);
+}
+
+const char *vm_event(const uint8_t *code, unsigned length, unsigned type,
+                     unsigned value, struct frame_result *frames)
+{
+    int calculator = type != 1;
     *frames = (struct frame_result){0};
     pending_color = 0;
     IM3Environment env = m3_NewEnvironment();
@@ -47,14 +54,16 @@ const char *vm_run(const uint8_t *code, unsigned length, unsigned value,
     TRY(m3_SetResourceLimit(rt, c_m3Limit_MemoryBytes, 65536));
     TRY(m3_SetResourceLimit(rt, c_m3Limit_GasUnits, 10000000));
     TRY(m3_ParseModule(env, &mod, code, length));
-    if (mod->numFuncImports != 2 || mod->startFunction >= 0) {
+    if (mod->numFuncImports != (calculator ? 0u : 2u) || mod->startFunction >= 0) {
         m3_FreeModule(mod);
         error = "imports/start";
         goto done;
     }
     TRY(m3_LoadModule(rt, mod));
-    TRY(m3_LinkRawFunction(mod, "respect", "os_clear", "i(i)", clear));
-    TRY(m3_LinkRawFunction(mod, "respect", "os_present", "i()", present));
+    if (!calculator) {
+        TRY(m3_LinkRawFunction(mod, "respect", "os_clear", "i(i)", clear));
+        TRY(m3_LinkRawFunction(mod, "respect", "os_present", "i()", present));
+    }
     TRY(m3_FindFunction(&start, rt, "app_start"));
     TRY(m3_FindFunction(&event, rt, "app_event"));
     TRY(m3_FindFunction(&stop, rt, "app_stop"));
@@ -65,11 +74,15 @@ const char *vm_run(const uint8_t *code, unsigned length, unsigned value,
     TRY(m3_CallV(start));
     TRY(m3_GetResultsV(start, &result));
     if (!result) {
-        TRY(m3_CallV(event, 1, value));
+        TRY(m3_CallV(event, type, value));
         TRY(m3_GetResultsV(event, &result));
+        if (calculator) {
+            frames->answer = result;
+            result = result == INT32_MIN;
+        }
     }
     TRY(m3_CallV(stop));
-    if (result || !frames->count) error = "application";
+    if (result || (!calculator && !frames->count)) error = "application";
 done:
     if (rt) m3_FreeRuntime(rt);
     m3_FreeEnvironment(env);

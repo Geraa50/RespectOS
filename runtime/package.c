@@ -3,6 +3,9 @@
 #include "package.h"
 
 extern const uint8_t profile_start[], profile_end[];
+extern const uint8_t calc_start[], calc_end[];
+static uint8_t calculator[4096];
+static unsigned calculator_size;
 static uint8_t staging[4096], installed[4096];
 static unsigned received, active;
 
@@ -45,8 +48,13 @@ static int install(struct frame_result *result)
     received = 0;
     if (size < 52 || memcmp(staging, "HYPE\1\0\0\0", 8) || word(staging + 16)) return 0;
     unsigned m = word(staging + 8), n = word(staging + 12);
-    if (m != (uintptr_t)profile_end - (uintptr_t)profile_start || m >= size - 52 ||
-        n != size - 52 - m || memcmp(staging + 52, profile_start, m)) return 0;
+    if (m >= size - 52 || n != size - 52 - m) return 0;
+    const uint8_t *raw = staging + 52;
+    int calc = m == (uintptr_t)calc_end - (uintptr_t)calc_start &&
+        !memcmp(raw, calc_start, m - 4) && !memcmp(raw + m - 3, "\"}\n", 3) &&
+        raw[m - 4] >= '0' && raw[m - 4] <= '9';
+    if (!calc && (m != (uintptr_t)profile_end - (uintptr_t)profile_start ||
+                  memcmp(raw, profile_start, m))) return 0;
     SHA256_CTX ctx;
     uint8_t digest[32];
     sha256_init(&ctx);
@@ -55,9 +63,26 @@ static int install(struct frame_result *result)
     sha256_final(&ctx, digest);
     if (memcmp(staging + 20, digest, 32)) return 0;
     const uint8_t *code = staging + 52 + m;
+    if (calc) {
+        const char *error = vm_event(code, n, '+', (6u << 16) | 7, result);
+        if (vm_cleanup() || error || result->answer != 13) return 0;
+        memcpy(calculator, code, n);
+        calculator_size = n;
+        return 1;
+    }
     if (!run(code, n, 0, result)) return 0;
     memcpy(installed, code, n);
     active = n;
+    return 1;
+}
+
+int calculate(unsigned op, unsigned operands, int32_t *answer)
+{
+    if (!calculator_size) return 0;
+    struct frame_result result;
+    const char *error = vm_event(calculator, calculator_size, op, operands, &result);
+    if (vm_cleanup() || error) return 0;
+    *answer = result.answer;
     return 1;
 }
 

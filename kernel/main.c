@@ -124,6 +124,7 @@ static void second(void)
     term.info = info;
     term.shutdown = shutdown;
     term.package = package;
+    term.calculate = calculate;
     vm_init();
     for (;;) {
         ++counts[1];

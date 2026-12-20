@@ -3,3 +3,7 @@
 profile_start:
     .incbin "sdk/examples/probe.json"
 profile_end:
+    .global calc_start, calc_end
+calc_start:
+    .incbin "sdk/examples/calc.json"
+calc_end:

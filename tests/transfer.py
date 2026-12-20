@@ -50,6 +50,21 @@ def check(port):
     install(port, original)
     request(port, '/run 2016', b'WASM present: 2 RGB565: 2016')
     print('original restored')
+    raw = Path('sdk/examples/calc.json').read_bytes()
+    code = bytes(wat2wasm('''(module
+      (memory (export "memory") 1 1)
+      (func (export "app_start") (result i32) i32.const 0)
+      (func (export "app_event") (param i32 i32) (result i32)
+        local.get 1 i32.const 16 i32.shr_s
+        local.get 1 i32.const 16 i32.shl i32.const 16 i32.shr_s i32.add)
+      (func (export "app_stop")))'''))
+    install(port, pack(raw, code))
+    request(port, '/calc -32768 + 7', b'-32761')
+    request(port, '/calc 32768 + 0', b'ERR calc')
+    request(port, '/calc 6 +', b'ERR calc')
+    request(port, '/run 31', b'WASM present: 2 RGB565: 31')
+    request(port, '/calc 123 + 45', b'168')
+    print('independent calculator slot OK')
 
 
 if __name__ == '__main__':
