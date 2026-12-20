@@ -43,6 +43,7 @@ def shell_test(stream):
     before = request('/info', info)
     request('add 6 7', b'13')
     request('/echo Приветя\b', 'Привет'.encode())
+    request('echo \x07ignored\x1b\x0bGhbdtnz\b\x0b!', 'Привет!'.encode())
     request('/add 2147483647 1', b'ERR add')
     time.sleep(0.1)
     after = request('info', info)

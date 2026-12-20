@@ -21,6 +21,12 @@ int main(void)
     painted = 0;
     screen_flush("Привет", 12);
     assert(painted == 20 && memcmp(&lcd, &blank, sizeof lcd));
+    struct mono_frame draft = lcd;
+    screen_mode(1, 0);
+    assert(memcmp(&lcd, &draft, sizeof lcd));
+    screen_mode(0, 0);
+    screen_flush("Привет", 12);
+    assert(!memcmp(&lcd, &draft, sizeof lcd));
     const uint8_t partial[] = {0xd0};
     screen_flush((const char *)partial, 1);
     screen_command("echo Привет");

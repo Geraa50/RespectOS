@@ -65,8 +65,9 @@ void boot_main(void)
     hex(line + 9, img.load + img.size);
     hex(line + 24, img.entry);
     early_puts(line);
+    buttons_init();
     static const struct early_console console = {
-        kernel_marker, sample, memory, splash, early_getc, early_puts, display_rows
+        kernel_marker, sample, memory, splash, early_getc, early_puts, display_rows, buttons_read
     };
     ((void (*)(const struct early_console *))img.entry)(&console);
 }

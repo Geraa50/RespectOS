@@ -11,6 +11,9 @@ struct early_console {
     int (*read_byte)(void);
     void (*write_text)(const char *);
     void (*rows)(unsigned, unsigned, const uint8_t (*)[SCREEN_W / 8]);
+    unsigned (*buttons)(void);
 };
+void buttons_init(void);
+unsigned buttons_read(void);
 int early_getc(void);
 void early_puts(const char *text);

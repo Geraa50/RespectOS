@@ -1,6 +1,7 @@
 #include "hal/early.h"
 #include "hal/context.h"
 #include "shell/terminal.h"
+#include "shell/input.h"
 #include "graphics/console.h"
 
 static _Alignas(16) uint8_t stacks[2][2048];
@@ -8,6 +9,8 @@ static void *frames[2];
 static volatile uint32_t counts[2], switches;
 static const struct early_console *console;
 static int lcd;
+static volatile unsigned head, tail;
+static volatile enum action events[8];
 extern int heap_probe(const struct early_console *early);
 
 static void first(void)
@@ -31,11 +34,26 @@ static void info(void)
     output(value);
 }
 
+static void poll_buttons(void)
+{
+    static struct key_state keys[2];
+    if (!console->buttons) return;
+    unsigned mask = console->buttons();
+    for (unsigned i = 0; i < 2; ++i) {
+        enum action event = key_tick(&keys[i], mask & (1u << i), i ? LAYOUT : MENU);
+        if (event != NONE && head - tail < 8) {
+            events[head % 8] = event;
+            ++head;
+        }
+    }
+}
+
 static void second(void)
 {
     uint32_t last = 0;
     unsigned samples = 0;
     static struct terminal term;
+    static struct input_state input;
     int redraw = 0;
     term.write = output;
     term.prompt = console->write_text;
@@ -43,14 +61,23 @@ static void second(void)
     for (;;) {
         ++counts[1];
         if (samples == 2) {
-            int c = console->read_byte();
-            if (c >= 0) {
-                terminal_feed(&term, c);
-                redraw = lcd;
-            } else if (redraw) {
-                screen_flush(term.line, term.length);
-                redraw = 0;
+            unsigned menu = input.menu, ru = input.russian;
+            if (tail != head) {
+                enum action event = events[tail % 8];
+                ++tail;
+                input_action(&input, event);
+            } else {
+                int c = console->read_byte();
+                if (c < 0) {
+                    if (redraw) screen_flush(term.line, term.length);
+                    redraw = 0;
+                    continue;
+                }
+                input_byte(&input, &term, c);
             }
+            if (lcd && (menu != input.menu || ru != input.russian))
+                screen_mode(input.menu, input.russian);
+            redraw = lcd;
             continue;
         }
         uint32_t now = switches;
@@ -72,6 +99,7 @@ static void second(void)
 
 void *kernel_tick(void *frame)
 {
+    poll_buttons();
     uint32_t current = switches & 1u;
     frames[current] = frame;
     ++switches;

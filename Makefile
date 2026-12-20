@@ -13,7 +13,7 @@ test-heap: | build
 	$(CC) $(WARN) -std=c11 -I. kernel/heap.c tests/heap.c -o build/test-heap
 	build/test-heap
 
-KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h graphics/console.c graphics/console.h hal/display.h
+KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h hal/display.h
 build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h $(KERNEL) | build
 	$(LINK) -DKERNEL -DMAIN=kernel_main $(filter %.c %.S,$^) -o $@
 
@@ -22,7 +22,7 @@ build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 	python3 tools/pack_kernel.py build/kernel.bin $@ $$($(CROSS)objdump -h $< | awk '$$2==".text" {print $$4}') $$($(CROSS)nm $< | awk '$$3=="_start" {print $$1}')
 
 DISPLAY = drivers/sticks3/lcd.c graphics/splash.c graphics/splash.h hal/display.h
-build/boot.elf: arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk $(DISPLAY)
+build/boot.elf: arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk drivers/sticks3/buttons.c $(DISPLAY)
 	$(LINK) -DMAIN=boot_main $(filter %.c %.S,$^) -o $@
 
 build/respect.bin: build/boot.elf
@@ -46,6 +46,8 @@ ram-t02 ram-heap ram-lcd ram-shell: build/respect.bin
 test-shell: | build
 	$(CC) $(WARN) -std=c11 -I. shell/terminal.c tests/terminal.c -o build/test-shell
 	build/test-shell
+	$(CC) $(WARN) -std=c11 -I. shell/input.c shell/terminal.c tests/input.c -o build/test-input
+	build/test-input
 
 test-lcd: | build
 	$(CC) $(WARN) -std=c11 -I. graphics/splash.c tests/display.c -o build/test-lcd

@@ -4,6 +4,7 @@ enum { COLS = 38, LINES = 10, HEIGHT = 10 };
 static row_writer writer;
 static uint8_t history[LINES][COLS];
 static unsigned row, col, dirty;
+static unsigned in_menu;
 
 /* Five columns per glyph, low bit at the top. */
 static const uint8_t font[][5] = {
@@ -89,13 +90,34 @@ static void clear(void)
     dirty = (1u << LINES) - 1;
 }
 
+void screen_mode(unsigned menu, unsigned russian)
+{
+    static const uint8_t titles[][COLS+1] = {
+        "RespectOS               EN   USB | RAM",
+        "RespectOS               RU   USB | RAM"
+    };
+    static const uint8_t options[LINES][COLS+1] = {
+        [1] = "  SYSTEM MENU",
+        [3] = "  B          Switch EN / RU",
+        [5] = "  A          Back to terminal",
+        [6] = "  Esc        Back to terminal",
+        [8] = "  USB: Ctrl+G menu, Ctrl+K layout"
+    };
+    static const uint8_t footer[COLS+1] = "  Hold A to return to terminal";
+    paint(0, titles[!!russian], 15, 1);
+    if (menu && !in_menu) {
+        for (unsigned i = 0; i < LINES; ++i)
+            paint(15 + i * HEIGHT, options[i], HEIGHT, 0);
+        paint(115, footer, 20, 1);
+    } else if (!menu && in_menu) dirty = (1u << LINES) - 1;
+    in_menu = menu;
+}
+
 void screen_start(row_writer send)
 {
     writer = send;
     clear();
-    static const uint8_t title[] = "RespectOS                    USB | RAM";
-    _Static_assert(sizeof title == COLS + 1, "title width");
-    paint(0, title, 15, 1);
+    screen_mode(0, 0);
 }
 
 static void newline(void)
@@ -132,6 +154,7 @@ void screen_command(const char *text)
 
 void screen_flush(const char *input, unsigned length)
 {
+    if (in_menu) return;
     for (unsigned i = 0; i < LINES; ++i)
         if (dirty & (1u << i)) paint(15 + i * HEIGHT, history[i], HEIGHT, 0);
     dirty = 0;
