@@ -1,15 +1,31 @@
 #include <string.h>
 #include "kernel/heap.h"
+#include "package.h"
 
 static heap_cell arena[6144];
 static struct heap pool;
+static unsigned reclaimed;
 
 void vm_init(void)
 {
     heap_init(&pool, arena, sizeof arena / sizeof arena[0]);
+    reclaimed = 0;
 }
 
-unsigned vm_cleanup(void) { return heap_release(&pool, 1); }
+unsigned vm_cleanup(void)
+{
+    unsigned bytes = heap_release(&pool, 1);
+    reclaimed += bytes;
+    return bytes;
+}
+
+struct vm_usage vm_usage(void)
+{
+    struct space space = heap_space(&pool);
+    struct usage owner = pool.owners[1];
+    return (struct vm_usage){sizeof arena, owner.bytes, owner.blocks, owner.peak,
+                            space.available, space.largest, reclaimed};
+}
 
 void *calloc(size_t count, size_t size)
 {

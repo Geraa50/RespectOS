@@ -154,6 +154,18 @@ static void game_event(unsigned type, unsigned key)
 
 static int game_line(const char *line)
 {
+    if (!strcmp(line, "/vmem")) {
+        struct vm_usage u = vm_usage();
+        output("WASM owner 1 | bytes");
+        metric("\r\nArena: ", u.capacity);
+        metric("\r\nLive: ", u.live);
+        metric("\r\nBlocks: ", u.blocks);
+        metric("\r\nPeak: ", u.peak);
+        metric("\r\nFree: ", u.available);
+        metric("\r\nLargest: ", u.largest);
+        metric("\r\nReclaimed: ", u.reclaimed);
+        return 1;
+    }
     if (!playing) {
         if (strcmp(line, "/snake")) return 0;
         playing = game_open(&grid);
