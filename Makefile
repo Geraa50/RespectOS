@@ -3,7 +3,7 @@ ESPTOOL ?= uv run --no-project --with esptool==4.9.0 esptool.py --chip esp32s3
 WARN = -Wall -Wextra -Werror
 LINK = $(CROSS)gcc $(WARN) -Os -I. -mabi=call0 -ffreestanding -nostdlib -fno-builtin -Wl,-Map,$@.map -T $<
 
-.PHONY: all test-image ram ram-t02 test-t02 test-heap
+.PHONY: all test-image ram ram-t02 test-t02 test-heap test-store check-layout
 all: build/respect.bin
 
 build:
@@ -12,6 +12,24 @@ build:
 test-heap: | build
 	$(CC) $(WARN) -std=c11 -I. kernel/heap.c tests/heap.c -o build/test-heap
 	build/test-heap
+
+test-store: | build
+	$(CC) $(WARN) -std=c11 -I. filesystem/flash.c filesystem/store.c tests/store.c -o build/test-store
+	build/test-store
+	$(CC) $(WARN) -std=c11 -I. filesystem/flash.c tests/flash_bounds.c -o build/test-flash-bounds
+	build/test-flash-bounds
+
+check-layout: build/respect.bin
+	test "$$(stat -c %s build/respect.bin)" -le 1048576
+	$(ESPTOOL) image_info --version 2 build/respect.bin
+
+.PHONY: test-t01-host
+build/respect-flash.bin: build/boot.elf
+	$(ESPTOOL) elf2image --flash_size 8MB --flash_mode dio --flash_freq 40m -o $@ $<
+
+test-t01-host: build/respect-flash.bin test-image
+	$(CC) $(WARN) -std=c11 -I. tests/boot_layout.c -o build/boot-layout
+	python3 -m tests.flash_image $(CROSS)nm
 
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h hal/display.h
 build/kernel.elf: sdk/examples/calc.json sdk/examples/snake.json
