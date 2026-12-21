@@ -14,7 +14,7 @@ test-heap: | build
 	build/test-heap
 
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h hal/display.h
-build/kernel.elf: sdk/examples/calc.json
+build/kernel.elf: sdk/examples/calc.json sdk/examples/snake.json
 build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
 	$(LINK) -DKERNEL -DMAIN=kernel_main -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
 
@@ -68,6 +68,12 @@ build/probe.wasm: sdk/examples/probe.c sdk/respect.h | build
 build/probe.hype: build/probe.wasm tools/hype.py sdk/examples/probe.json
 	$(WASM) -m tools.hype sdk/examples/probe.json $< $@
 
+build/snake.wasm: sdk/examples/snake.c sdk/respect.h | build
+	uv run --no-project --with ziglang==0.13.0 python -m ziglang cc -target wasm32-freestanding -Oz -nostdlib -Isdk $(WARN) -Wl,--no-entry,--export=app_start,--export=app_event,--export=app_stop,--max-memory=0x10000,-z,stack-size=8192 $< -o $@
+
+build/snake.hype: build/snake.wasm tools/hype.py sdk/examples/snake.json
+	$(WASM) -m tools.hype sdk/examples/snake.json $< $@
+
 .PHONY: test-app
 test-app: build/probe.hype
 	$(WASM) -m tests.app
@@ -82,7 +88,7 @@ wasm3: | build
 	test "$$(git -C build/wasm3 rev-parse HEAD)" = $(M3_REV)
 	git -C build/wasm3 diff --quiet HEAD -- source
 
-test-vm: wasm3 build/probe.wasm
+test-vm: wasm3 build/probe.wasm build/snake.hype
 	$(CC) -Os -I. $(M3_FLAGS) $(M3_SRC) runtime/vm.c tests/vm.c -Wl,--gc-sections -o build/test-vm
 	build/test-vm build/probe.wasm
 

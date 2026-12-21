@@ -15,5 +15,15 @@ int main(int argc, char **argv)
         if (error) { puts(error); return 3; }
         if (frames.count != 2 || frames.color != i * 1234) return 4;
     }
+    f = fopen("build/snake.wasm", "rb");
+    if (!f) return 5;
+    n = fread(data, 1, sizeof data, f);
+    fclose(f);
+    struct grid_frame grid;
+    if (!vm_play(data, n, &grid) || grid.cells[7][8] != 2) return 6;
+    for (unsigned i = 0; i < 4; ++i) if (!vm_step(2, 0)) return 7;
+    if (grid.cells[7][12] != 2 || grid.cells[15][0] != 5) return 8;
+    if (!vm_step(3, 'a') || !vm_step(2, 0) || grid.cells[6][12] != 2) return 9;
+    if (!vm_step(3, 'r') || grid.cells[7][8] != 2 || !vm_close()) return 10;
     return 0;
 }

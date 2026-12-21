@@ -7,3 +7,7 @@ profile_end:
 calc_start:
     .incbin "sdk/examples/calc.json"
 calc_end:
+    .global snake_start, snake_end
+snake_start:
+    .incbin "sdk/examples/snake.json"
+snake_end:

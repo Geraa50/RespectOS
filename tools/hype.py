@@ -30,7 +30,7 @@ def signature(func, name, catalog):
         raise ValueError(f'wrong ABI: {name}')
 
 
-def check_module(code, kib):
+def check_module(code, kib, grid=False):
     if not code.startswith(b'\0asm\x01\0\0\0'):
         raise ValueError('expected binary wasm32')
     module = w.Module(w.Engine(), code)
@@ -38,8 +38,10 @@ def check_module(code, kib):
     for item in module.imports:
         if item.module != 'respect' or item.name in seen:
             raise ValueError(f'invalid import: {item.module}.{item.name}')
-        signature(item.type, item.name, IMPORTS)
+        signature(item.type, item.name, {'os_grid': (1, 1)} if grid else IMPORTS)
         seen.add(item.name)
+    if grid and seen != {'os_grid'}:
+        raise ValueError('missing os_grid')
     exports = {item.name: item.type for item in module.exports}
     if exports.keys() != EXPORTS.keys() | {'memory'}:
         raise ValueError('invalid exports')
@@ -58,7 +60,9 @@ def validate(raw, code):
     fields = PROFILE.keys() | {'id', 'name', 'version', 'memory_limit_kib'}
     if not isinstance(meta, dict) or meta.keys() != fields:
         raise ValueError('invalid manifest fields')
-    for key, value in PROFILE.items():
+    grid = meta['id'] == 'snake'
+    profile = dict(PROFILE, sdk_version='0.2') if grid else PROFILE
+    for key, value in profile.items():
         if type(meta[key]) is not type(value) or meta[key] != value:
             raise ValueError(f'unsupported {key}')
     for key, pattern in [('id', '[a-z][a-z0-9_]{0,47}'), ('name', '.{1,64}'),
@@ -68,7 +72,9 @@ def validate(raw, code):
     kib = meta['memory_limit_kib']
     if type(kib) is not int or not 64 <= kib <= 256:
         raise ValueError('invalid memory quota')
-    check_module(code, kib)
+    check_module(code, kib, grid)
+    if grid and raw != (Path(__file__).resolve().parents[1] / 'sdk/examples/snake.json').read_bytes():
+        raise ValueError('invalid snake profile')
     if meta['id'] == 'calc':
         profile = (Path(__file__).resolve().parents[1] / 'sdk/examples/calc.json').read_bytes()
         if not re.fullmatch(r'0\.1\.[0-9]', meta['version']) or raw != profile.replace(
