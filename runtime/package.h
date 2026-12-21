@@ -1,6 +1,10 @@
 #pragma once
 #include "vm.h"
 
+#ifdef RESPECT_STORAGE
+struct flash;
+#endif
+
 void vm_init(void);
 struct vm_usage {
     unsigned capacity, live, blocks, peak, available, largest, reclaimed;
@@ -14,3 +18,7 @@ int game_close(void);
 int calculate(unsigned op, unsigned operands, int32_t *answer);
 unsigned vm_cleanup(void);
 int package_command(const char *cmd, const char *args, struct frame_result *result);
+#ifdef RESPECT_STORAGE
+void package_storage(const struct flash *flash);
+int package_restore(enum slot slot);
+#endif

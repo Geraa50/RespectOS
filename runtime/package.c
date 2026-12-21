@@ -1,6 +1,9 @@
 #include <string.h>
 #include "sha256.h"
 #include "package.h"
+#ifdef RESPECT_STORAGE
+#include "filesystem/banks.h"
+#endif
 
 extern const uint8_t profile_start[], profile_end[];
 extern const uint8_t calc_start[], calc_end[];
@@ -16,6 +19,9 @@ static uint8_t staging[4096], installed[4096];
 static unsigned received;
 static enum { IDLE, OFFERED, ACCEPTED } offer;
 static uint8_t proposed[32];
+#ifdef RESPECT_STORAGE
+static const struct flash *package_flash;
+#endif
 
 static unsigned word(const uint8_t *p)
 {
@@ -65,8 +71,11 @@ static int run(const uint8_t *code, unsigned n, unsigned value, struct frame_res
     return !error && !remaining;
 }
 
-static int install(struct frame_result *result)
+static int install(struct frame_result *result, enum slot expected, int persist)
 {
+#ifndef RESPECT_STORAGE
+    (void)persist;
+#endif
     unsigned size = received ? received - 1 : 0;
     received = 0;
     if (size < 52 || memcmp(staging, "HYPE\1\0\0\0", 8) || word(staging + 16)) return 0;
@@ -79,6 +88,8 @@ static int install(struct frame_result *result)
     int snake = m == (uintptr_t)snake_end - (uintptr_t)snake_start && !memcmp(raw, snake_start, m);
     if (!snake && !calc && (m != (uintptr_t)profile_end - (uintptr_t)profile_start ||
                   memcmp(raw, profile_start, m))) return 0;
+    enum slot slot = snake ? SNAKE_SLOT : calc ? CALC_SLOT : PROBE_SLOT;
+    if (expected != SLOT_COUNT && slot != expected) return 0;
     SHA256_CTX ctx;
     uint8_t digest[32];
     sha256_init(&ctx);
@@ -92,21 +103,49 @@ static int install(struct frame_result *result)
         struct grid_frame trial;
         int ok = vm_play(code, n, &trial) && vm_step(2, 0) && vm_close();
         if (vm_cleanup() || !ok || trial.serial < 2) return 0;
-        memcpy(game, code, n);
     } else if (calc) {
         const char *error = vm_event(code, n, '+', (6u << 16) | 7, result);
         if (vm_cleanup() || error || result->answer != 13) return 0;
-        memcpy(calculator, code, n);
     } else {
         if (!run(code, n, 0, result)) return 0;
-        memcpy(installed, code, n);
     }
+#ifdef RESPECT_STORAGE
+    if (persist && package_flash && (slot == CALC_SLOT || slot == SNAKE_SLOT) &&
+        !banks_save(package_flash, slot == CALC_SLOT ? STORE_CALC : STORE_SNAKE,
+                    staging, size)) return 0;
+#endif
+    if (snake) memcpy(game, code, n);
+    else if (calc) memcpy(calculator, code, n);
+    else memcpy(installed, code, n);
     struct installed_app *app = &apps[snake ? SNAKE_SLOT : calc ? CALC_SLOT : PROBE_SLOT];
     app->bytes = n;
     app->revision = calc ? raw[m - 4] - '0' : 0;
     memcpy(app->digest, digest, sizeof app->digest);
     return 1;
 }
+
+#ifdef RESPECT_STORAGE
+void package_storage(const struct flash *flash)
+{
+    package_flash = flash;
+}
+
+int package_restore(enum slot slot)
+{
+    enum store_slot stored;
+    struct frame_result result;
+    size_t length;
+
+    if (!package_flash || (slot != CALC_SLOT && slot != SNAKE_SLOT) ||
+        offer != IDLE || received) return 0;
+    stored = slot == CALC_SLOT ? STORE_CALC : STORE_SNAKE;
+    if (!banks_load(package_flash, stored, staging, sizeof staging, &length) ||
+        length > sizeof staging) return 0;
+    received = (unsigned)length + 1;
+    offer = IDLE;
+    return install(&result, slot, 0);
+}
+#endif
 
 int game_open(struct grid_frame *grid)
 {
@@ -150,7 +189,13 @@ int package_command(const char *cmd, const char *args, struct frame_result *resu
     if (!strcmp(cmd, "begin") && !*args) { received = 1; return 1; }
     if (!strcmp(cmd, "chunk")) return append(args);
     if (!strcmp(cmd, "install") && !*args) {
-        int ok = install(result);
+        int ok = install(result, SLOT_COUNT,
+#ifdef RESPECT_STORAGE
+                         offer == ACCEPTED
+#else
+                         0
+#endif
+                         );
         offer = IDLE;
         return ok;
     }

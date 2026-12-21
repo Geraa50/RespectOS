@@ -3,7 +3,7 @@ ESPTOOL ?= uv run --no-project --with esptool==4.9.0 esptool.py --chip esp32s3
 WARN = -Wall -Wextra -Werror
 LINK = $(CROSS)gcc $(WARN) -Os -I. -mabi=call0 -ffreestanding -nostdlib -fno-builtin -Wl,-Map,$@.map -T $<
 
-.PHONY: all test-image ram ram-t02 test-t02 test-heap test-store check-layout
+.PHONY: all test-image ram ram-t02 test-t02 test-heap test-store test-storage check-layout
 all: build/respect.bin
 
 build:
@@ -18,6 +18,12 @@ test-store: | build
 	build/test-store
 	$(CC) $(WARN) -std=c11 -I. filesystem/flash.c tests/flash_bounds.c -o build/test-flash-bounds
 	build/test-flash-bounds
+	$(CC) $(WARN) -std=c11 -I. filesystem/flash.c filesystem/store.c filesystem/banks.c tests/banks.c -o build/test-banks
+	build/test-banks
+
+test-storage: test-store | hash build
+	$(CC) $(WARN) -std=c11 -I. -Ibuild/hash -DRESPECT_STORAGE -Wl,-z,noexecstack tests/package_storage.c runtime/package.c runtime/profile.S build/hash/sha256.c filesystem/flash.c filesystem/store.c filesystem/banks.c -o build/test-storage
+	build/test-storage
 
 check-layout: build/respect.bin
 	test "$$(stat -c %s build/respect.bin)" -le 1048576
