@@ -15,9 +15,11 @@ def frame(port):
     return tuple(map(int, match.groups()))
 
 
-def play(port):
+def play(port, initial_x=8):
     request(port, '/snake', b'Snake: a/d turn, r restart, q exit')
-    start, _, _ = frame(port)
+    start, first_x, _ = frame(port)
+    if first_x != (initial_x + start - 1) % 30:
+        raise RuntimeError('wrong initial X')
     time.sleep(1.2)
     moving, x, y = frame(port)
     if moving <= start or y != 7:

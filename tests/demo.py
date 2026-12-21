@@ -8,9 +8,9 @@ import time
 
 import httpx
 import serial
-from tools.send import request
 from tools.chat import Chat, OFFER
-from tools.send import install
+from tools.send import install, request
+from tests.snake import play
 
 
 def build(port, key, prompt, a, b, answer, parent=None):
@@ -32,7 +32,7 @@ def chat_test(api, port):
         request(stream, '/calc 6 + 7', b'13')
         update = '/ai 7 ^ 2 = 49 Добавь возведение a в квадрат'
         print(chat.submit(update))
-        _, candidate = chat.pending
+        _, candidate, _ = chat.pending
         print(chat.submit('/no'))
         request(stream, '/calc 7 ^ 2', b'ERR calc')
         request(stream, '/offer ' + '00' * 32, OFFER)
@@ -42,6 +42,10 @@ def chat_test(api, port):
         request(stream, '/calc 6 + 7', b'13')
         print(chat.submit(update))
         print(chat.submit('/yes'))
+        request(stream, '/calc 7 ^ 2', b'49')
+        print(chat.submit('/ai snake Создай змейку, начальная координата X = 12'))
+        print(chat.submit('/yes'))
+        play(stream, 12)
         request(stream, '/calc 7 ^ 2', b'49')
 
 
@@ -78,6 +82,7 @@ def check(port, chat=False):
     with serial.Serial(port, 115200, timeout=5) as stream:
         request(stream, '/calc 22 + 41', b'63')
         if chat:
+            play(stream, 12)
             request(stream, '/calc -13 ^ 2', b'169')
         else:
             request(stream, '/calc -13 * 17', b'-221')

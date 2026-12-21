@@ -1,4 +1,4 @@
-"""Owner-operated USB bridge for the RespectOS calculator demonstration."""
+"""Owner-operated USB bridge for the RespectOS RAM demonstration."""
 import hashlib
 from pathlib import Path
 import re
@@ -10,6 +10,7 @@ from tools.send import install, request
 
 
 OFFER = b'Calculator | RAM | no permissions\r\nInstall? /yes or /no'
+GAME_OFFER = b'Snake | RAM | no permissions\r\nInstall? /yes or /no'
 
 
 def example(text):
@@ -28,24 +29,30 @@ class Chat:
         self.pending = None
 
     def propose(self, line):
-        payload = example(line[4:].strip())
+        game = line[4:].strip().startswith('snake ')
+        name = 'snake' if game else 'calc'
         message = request(self.port, line, None).decode()
         if message != 'AI ' + line[4:].lstrip():
             raise RuntimeError('check EN mode and empty terminal input')
         print('StickS3 → FastAPI: запрос принят по USB', flush=True)
-        reply = self.api.post('/calc', json={**example(message[3:].strip()), 'parent': self.parent})
+        text = message[3:].strip()
+        payload = {'prompt': text[6:]} if game else {**example(text), 'parent': self.parent}
+        reply = self.api.post('/' + name, json=payload)
         reply.raise_for_status()
         meta = reply.json()
-        file = self.api.get('/calc/' + meta['id'])
+        file = self.api.get('/' + name + '/' + meta['id'])
         file.raise_for_status()
         blob = file.content
         if not 52 < len(blob) <= 4096 or hashlib.sha256(blob).hexdigest() != meta['sha256']:
             raise RuntimeError('invalid package download')
-        print('Qwen:', meta['operations'][payload['key']], '| Zig → WASM → HYPE:',
+        generated = f"START_X = {meta['start_x']}" if game else meta['operations'][payload['key']]
+        print('Qwen:', generated, '| Zig → WASM → HYPE:',
               len(blob), 'bytes | 0.1.' + str(meta['revision']), meta['id'])
-        request(self.port, '/offer ' + blob[20:52].hex(), OFFER)
-        self.pending = meta['id'], blob
-        return OFFER.decode()
+        offer = GAME_OFFER if game else OFFER
+        command = '/game-offer ' if game else '/offer '
+        request(self.port, command + blob[20:52].hex(), offer)
+        self.pending = meta['id'], blob, name
+        return offer.decode()
 
     def submit(self, line):
         if line == '/no':
@@ -55,17 +62,18 @@ class Chat:
         if line == '/yes':
             if not self.pending:
                 raise ValueError('Нет предложения установки')
-            uid, blob = self.pending
+            uid, blob, name = self.pending
             self.pending = None
             request(self.port, line)
             install(self.port, blob)
-            self.parent = uid
+            if name == 'calc':
+                self.parent = uid
             return 'Установлено в RAM: ' + uid
         if self.pending:
             raise ValueError('/yes или /no')
         if line.startswith('/ai '):
             return self.propose(line)
-        if line.strip().split(' ', 1)[0] in ('/begin', '/chunk', '/install', '/offer', '/yes', '/no'):
+        if line.strip().split(' ', 1)[0] in ('/begin', '/chunk', '/install', '/offer', '/game-offer', '/yes', '/no'):
             raise ValueError('Служебная команда')
         return request(self.port, line, None).decode()
 

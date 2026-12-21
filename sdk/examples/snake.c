@@ -1,5 +1,9 @@
 #include "respect.h"
 
+#ifndef START_X
+#define START_X 8
+#endif
+
 enum { WIDTH = 30, HEIGHT = 15, CAPACITY = WIDTH * HEIGHT };
 static uint8_t cells[CAPACITY + WIDTH];
 static uint16_t body[CAPACITY];
@@ -25,7 +29,7 @@ static int draw(void)
 int32_t app_start(void)
 {
     length = 3;
-    body[0] = 7 * WIDTH + 8;
+    body[0] = 7 * WIDTH + START_X;
     body[1] = body[0] - 1;
     body[2] = body[0] - 2;
     food = body[0] + 4;
