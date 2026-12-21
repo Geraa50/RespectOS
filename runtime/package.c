@@ -8,6 +8,8 @@ static uint8_t calculator[4096];
 static unsigned calculator_size;
 static uint8_t staging[4096], installed[4096];
 static unsigned received, active;
+static enum { IDLE, OFFERED, ACCEPTED } offer;
+static uint8_t proposed[32];
 
 static unsigned word(const uint8_t *p)
 {
@@ -33,6 +35,19 @@ static int append(const char *s)
     }
     received = n + 1;
     return 1;
+}
+
+static int propose(const char *s)
+{
+    if (strlen(s) != 64 || offer != IDLE) return 0;
+    for (unsigned i = 0; i < sizeof proposed; ++i) {
+        int hi = digit(*s++), lo = digit(*s++);
+        if (hi < 0 || lo < 0) return 0;
+        proposed[i] = hi * 16 + lo;
+    }
+    received = 0;
+    offer = OFFERED;
+    return 3;
 }
 
 static int run(const uint8_t *code, unsigned n, unsigned value, struct frame_result *result)
@@ -62,6 +77,7 @@ static int install(struct frame_result *result)
     sha256_update(&ctx, staging + 52, size - 52);
     sha256_final(&ctx, digest);
     if (memcmp(staging + 20, digest, 32)) return 0;
+    if (offer == ACCEPTED && (!calc || memcmp(proposed, digest, 32))) return 0;
     const uint8_t *code = staging + 52 + m;
     if (calc) {
         const char *error = vm_event(code, n, '+', (6u << 16) | 7, result);
@@ -88,9 +104,24 @@ int calculate(unsigned op, unsigned operands, int32_t *answer)
 
 int package_command(const char *cmd, const char *args, struct frame_result *result)
 {
+    if (!strcmp(cmd, "offer")) return propose(args);
+    if (!strcmp(cmd, "no") && !*args) {
+        received = 0;
+        offer = IDLE;
+        return 1;
+    }
+    if (!strcmp(cmd, "yes") && !*args && offer == OFFERED) {
+        offer = ACCEPTED;
+        return 1;
+    }
+    if (offer == OFFERED && strcmp(cmd, "run")) return 0;
     if (!strcmp(cmd, "begin") && !*args) { received = 1; return 1; }
     if (!strcmp(cmd, "chunk")) return append(args);
-    if (!strcmp(cmd, "install") && !*args) return install(result);
+    if (!strcmp(cmd, "install") && !*args) {
+        int ok = install(result);
+        offer = IDLE;
+        return ok;
+    }
     if (strcmp(cmd, "run") || !active || !*args) return 0;
     unsigned value = 0;
     while (*args) {

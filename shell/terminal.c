@@ -68,6 +68,10 @@ static void execute(struct terminal *t)
     if (equal(cmd, "echo")) t->write(args);
     else if (equal(cmd, "add")) arithmetic(t, args, 0);
     else if (slash && equal(cmd, "calc")) arithmetic(t, args, 1);
+    else if (slash && equal(cmd, "ai") && *spaces(args)) {
+        t->write("AI ");
+        t->write(spaces(args));
+    }
     else if (equal(cmd, "color")) {
         int32_t index;
         if (!number(&args, &index) || *args || index < 0 || index > 15 || !t->color)
@@ -91,7 +95,8 @@ static void execute(struct terminal *t)
     }
     else if (slash && equal(cmd, "ps") && !*spaces(args)) t->info(2);
     else if (slash && equal(cmd, "mem") && !*spaces(args)) t->info(3);
-    else if (slash && t->package && (equal(cmd, "begin") || equal(cmd, "chunk") ||
+    else if (slash && t->package && (equal(cmd, "offer") || equal(cmd, "yes") ||
+             equal(cmd, "no") || equal(cmd, "begin") || equal(cmd, "chunk") ||
              equal(cmd, "install") || equal(cmd, "run"))) t->package(cmd, args);
     else if (slash) t->write("ERR command");
     else if (*cmd) t->write("Offline: server unavailable");

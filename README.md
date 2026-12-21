@@ -8,6 +8,8 @@
 
 ## Design
 
+`make demo-chat` exercises Russian USB requests, local Qwen C-expression generation, an isolated Zig build, confirmation, HYPE replacement and calculator execution on StickS3 after the API stops. See [setup](docs/SERVER.md) and [walkthrough](docs/DEFENSE.md). RAM installs do not survive reset.
+
 | Area | Target |
 | --- | --- |
 | Boot | Custom second-stage loader after the ESP32-S3 ROM. A modified vendor second stage is the schedule fallback. |

@@ -93,6 +93,10 @@ static void package(const char *cmd, const char *args)
 {
     struct frame_result f;
     int status = package_command(cmd, args, &f);
+    if (status == 3) {
+        output("Calculator | RAM | no permissions\r\nInstall? /yes or /no");
+        return;
+    }
     if (status != 2) { output(status ? "OK" : "ERR package"); return; }
     metric("WASM present: ", f.count);
     metric(" RGB565: ", f.color);
@@ -102,6 +106,13 @@ static void package(const char *cmd, const char *args)
             console->rows(y, 1, blank, (struct ink){f.color, f.color});
         showing_frame = 1;
     }
+}
+
+static void submitted(const char *line)
+{
+    static const char prefix[] = "/chunk ";
+    for (unsigned i = 0; prefix[i]; ++i)
+        if (line[i] != prefix[i]) { screen_command(line); return; }
 }
 
 static void shutdown(int reboot)
@@ -157,7 +168,7 @@ static void second(void)
             if (++samples == 2) {
                 if (lcd) {
                     screen_start(console->rows);
-                    term.submitted = screen_command;
+                    term.submitted = submitted;
                     screen_output("RespectOS ready. Type help.\n");
                     screen_flush(term.line, 0);
                 }

@@ -104,7 +104,13 @@ send-probe: build/probe.hype
 check-probe: build/probe.hype
 	uv run --no-project --with pyserial --with wasmtime==30.0.0 python -m tests.transfer $(PORT)
 
-.PHONY: server demo
+.PHONY: server demo chat demo-chat
+demo-chat:
+	uv run --no-project --with pyserial --with httpx python -m tests.demo $(PORT) --chat
+
+chat:
+	uv run --no-project --with pyserial --with httpx python -m tools.chat $(PORT)
+
 demo:
 	uv run --no-project --with pyserial --with httpx python -m tests.demo $(PORT)
 

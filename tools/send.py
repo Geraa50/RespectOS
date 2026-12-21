@@ -5,12 +5,15 @@ import serial
 
 
 def request(port, line, expected=b'OK'):
-    port.write(line.encode('ascii') + b'\r\n')
-    reply = port.read_until(b'\r\n> ', size=256)
-    if line == '/begin':
+    data = line.encode('utf-8')
+    if len(data) > 127 or any(c < 32 or c == 127 for c in data):
+        raise ValueError('invalid terminal line')
+    port.write(data + b'\r\n')
+    reply = port.read_until(b'\r\n> ', size=512)
+    if line == '/begin' or line.startswith('/ai '):
         reply = reply.removeprefix(b'> ')
     if not reply.endswith(b'\r\n> ') or (expected is not None and reply[:-4] != expected):
-        raise RuntimeError(f'{line.split()[0]}: {reply!r}')
+        raise RuntimeError('unexpected terminal response')
     return reply[:-4]
 
 
