@@ -17,12 +17,13 @@ key = opts['apiKey']
 assert key.startswith('{file:') and opts['baseURL'].rstrip('/') == 'https://ai.kaminet.xyz/kaminet/v1'
 headers = {'Authorization': 'Bearer ' + Path(key[6:-1]).expanduser().read_text().strip()}
 cache = Path('build/kaminet.json')
-pool = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6-sol', 'deepseek-chat']
+pool = ['gpt-6.3-astra', 'gpt-6.2-astra', 'claude-fable-5.2', 'claude-opus-5', 'claude-sonnet-5', 'gpt-6.2-sol',
+        'grok-4.7', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6.1-terra']
 
 
 def api(path, body=None):
     r = requests.request('GET' if body is None else 'POST', opts['baseURL'].rstrip('/') + path,
-                         headers=headers, json=body, timeout=30, allow_redirects=False)
+                         headers=headers, json=body, timeout=60, allow_redirects=False)
     r.raise_for_status()
     return r.json()
 
@@ -63,7 +64,8 @@ def save(data):
 
 
 def rank(data):
-    return [r['model'] for r in sorted(data['tests'], key=lambda r: r['seconds'])
+    # Prefer the requested flagship shortlist, then latency among passing peers.
+    return [r['model'] for r in sorted(data['tests'], key=lambda r: (r['model'] not in pool[:4], r['seconds']))
             if r['stage'] == 'pass' and r['model'] in data['ids'] and r['model'] not in data['failed']]
 
 
@@ -91,7 +93,7 @@ def run(job):
     print('start', agent, model, time.time(), flush=True)
     try:
         proc = subprocess.run(['opencode','run','--format','json','--agent',agent,'-m','kaminet/'+model,'--',prompt],
-                              env=env, capture_output=True, text=True, timeout=300)
+                              env=env, capture_output=True, text=True, timeout=480)
     except subprocess.TimeoutExpired as e:
         return False, b'tool_use' in (e.stdout or b'')
     events = [json.loads(s) for s in proc.stdout.splitlines() if s.startswith('{')]
