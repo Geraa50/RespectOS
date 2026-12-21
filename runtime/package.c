@@ -6,11 +6,14 @@ extern const uint8_t profile_start[], profile_end[];
 extern const uint8_t calc_start[], calc_end[];
 extern const uint8_t snake_start[], snake_end[];
 static uint8_t game[4096];
-static unsigned game_size;
+static struct installed_app apps[SLOT_COUNT];
+const struct installed_app *package_info(enum slot slot)
+{
+    return &apps[slot];
+}
 static uint8_t calculator[4096];
-static unsigned calculator_size;
 static uint8_t staging[4096], installed[4096];
-static unsigned received, active;
+static unsigned received;
 static enum { IDLE, OFFERED, ACCEPTED } offer;
 static uint8_t proposed[32];
 
@@ -90,24 +93,24 @@ static int install(struct frame_result *result)
         int ok = vm_play(code, n, &trial) && vm_step(2, 0) && vm_close();
         if (vm_cleanup() || !ok || trial.serial < 2) return 0;
         memcpy(game, code, n);
-        game_size = n;
-        return 1;
-    }
-    if (calc) {
+    } else if (calc) {
         const char *error = vm_event(code, n, '+', (6u << 16) | 7, result);
         if (vm_cleanup() || error || result->answer != 13) return 0;
         memcpy(calculator, code, n);
-        calculator_size = n;
-        return 1;
+    } else {
+        if (!run(code, n, 0, result)) return 0;
+        memcpy(installed, code, n);
     }
-    if (!run(code, n, 0, result)) return 0;
-    memcpy(installed, code, n);
-    active = n;
+    struct installed_app *app = &apps[snake ? SNAKE_SLOT : calc ? CALC_SLOT : PROBE_SLOT];
+    app->bytes = n;
+    app->revision = calc ? raw[m - 4] - '0' : 0;
+    memcpy(app->digest, digest, sizeof app->digest);
     return 1;
 }
 
 int game_open(struct grid_frame *grid)
 {
+    unsigned game_size = apps[SNAKE_SLOT].bytes;
     if (game_size && vm_play(game, game_size, grid)) return 1;
     vm_cleanup();
     return 0;
@@ -121,6 +124,7 @@ int game_close(void)
 
 int calculate(unsigned op, unsigned operands, int32_t *answer)
 {
+    unsigned calculator_size = apps[CALC_SLOT].bytes;
     if (!calculator_size) return 0;
     struct frame_result result;
     const char *error = vm_event(calculator, calculator_size, op, operands, &result);
@@ -150,6 +154,7 @@ int package_command(const char *cmd, const char *args, struct frame_result *resu
         offer = IDLE;
         return ok;
     }
+    unsigned active = apps[PROBE_SLOT].bytes;
     if (strcmp(cmd, "run") || !active || !*args) return 0;
     unsigned value = 0;
     while (*args) {

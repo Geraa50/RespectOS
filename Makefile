@@ -102,7 +102,10 @@ hash: | build
 	test "$$(git -C build/hash rev-parse HEAD)" = $(HASH_REV)
 	git -C build/hash diff --quiet HEAD -- sha256.c sha256.h
 
-.PHONY: send-probe check-snake check-vmem
+.PHONY: send-probe check-snake check-vmem test-session
+test-session: build/snake.hype
+	uv run --no-project --with pyserial --with wasmtime==30.0.0 python -m unittest tests.session
+
 check-vmem:
 	uv run --no-project --with pyserial python -m tests.vmem $(PORT)
 

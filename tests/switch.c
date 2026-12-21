@@ -6,6 +6,7 @@
 
 void vm_init(void) {}
 struct vm_usage vm_usage(void) { abort(); }
+const struct installed_app *package_info(enum slot slot) { (void)slot; abort(); }
 int game_open(struct grid_frame *grid) { (void)grid; abort(); }
 int game_close(void) { abort(); }
 int vm_step(unsigned type, unsigned value) { (void)type; (void)value; abort(); }

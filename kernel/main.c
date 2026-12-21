@@ -152,8 +152,32 @@ static void game_event(unsigned type, unsigned key)
     else if (grid.serial != before) render_grid(0);
 }
 
+static void list_apps(void)
+{
+    static const char *const names[] = {"probe", "calc", "snake"};
+    static const char hex[] = "0123456789abcdef";
+    output("RAM apps | WASM bytes");
+    for (unsigned i = 0; i < SLOT_COUNT; ++i) {
+        const struct installed_app *app = package_info(i);
+        output("\r\n");
+        output(names[i]);
+        if (!app->bytes) { output(" -"); continue; }
+        metric(" 0.1.", app->revision);
+        metric(" ", app->bytes);
+        char digest[66] = " ";
+        for (unsigned j = 0; j < sizeof app->digest; ++j) {
+            digest[2*j + 1] = hex[app->digest[j] >> 4];
+            digest[2*j + 2] = hex[app->digest[j] & 15];
+        }
+        console->write_text(digest);
+        digest[9] = 0;
+        if (lcd) screen_output(digest);
+    }
+}
+
 static int game_line(const char *line)
 {
+    if (!strcmp(line, "/apps")) { list_apps(); return 1; }
     if (!strcmp(line, "/vmem")) {
         struct vm_usage u = vm_usage();
         output("WASM owner 1 | bytes");

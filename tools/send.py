@@ -10,7 +10,7 @@ def request(port, line, expected=b'OK'):
         raise ValueError('invalid terminal line')
     port.write(data + b'\r\n')
     reply = port.read_until(b'\r\n> ', size=512)
-    if line == '/begin' or line.startswith('/ai '):
+    if line in ('/begin', '/apps') or line.startswith('/ai '):
         reply = reply.removeprefix(b'> ')
     if not reply.endswith(b'\r\n> ') or (expected is not None and reply[:-4] != expected):
         raise RuntimeError('unexpected terminal response')
