@@ -103,3 +103,10 @@ send-probe: build/probe.hype
 .PHONY: check-probe
 check-probe: build/probe.hype
 	uv run --no-project --with pyserial --with wasmtime==30.0.0 python -m tests.transfer $(PORT)
+
+.PHONY: server demo
+demo:
+	uv run --no-project --with pyserial --with httpx python -m tests.demo $(PORT)
+
+server:
+	uv run --no-project --with llama-cpp-python==0.3.38 --index https://abetlen.github.io/llama-cpp-python/whl/cpu --with ziglang==0.13.0 --with wasmtime==30.0.0 --with fastapi --with uvicorn python -m server.api
