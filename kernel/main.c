@@ -5,6 +5,9 @@
 #include "graphics/console.h"
 #include "heap.h"
 #include "runtime/package.h"
+#ifdef RESPECT_STORAGE
+#include "hal/storage.h"
+#endif
 #include <string.h>
 
 static _Alignas(16) uint8_t counter_stack[2048], terminal_stack[16384];
@@ -109,6 +112,31 @@ static void package(const char *cmd, const char *args)
         showing_frame = 1;
     }
 }
+
+#ifdef RESPECT_STORAGE
+static void run_calculator(void)
+{
+    int32_t answer;
+    if (!calculate('+', (6u << 16) | 7, &answer)) {
+        output("ERR calc");
+        return;
+    }
+    output("calc 6 + 7 = ");
+    metric("", (uint32_t)answer);
+    output("\r\n");
+}
+
+static int game_line(const char *line);
+
+static int storage_menu_action(struct input_state *input, enum action event)
+{
+    if (!input->menu || (event != MENU && event != BACK)) return 0;
+    if (event == MENU) run_calculator();
+    else game_line("/snake");
+    input_action(input, event);
+    return 1;
+}
+#endif
 
 static struct grid_frame grid;
 static int playing;
@@ -244,6 +272,11 @@ static void second(void)
     term.calculate = calculate;
     term.game = game_line;
     vm_init();
+#ifdef RESPECT_STORAGE
+    package_storage(board_storage());
+    output(package_restore(CALC_SLOT) ? "Storage calc: restored\r\n" : "Storage calc: unavailable\r\n");
+    output(package_restore(SNAKE_SLOT) ? "Storage snake: restored\r\n" : "Storage snake: unavailable\r\n");
+#endif
     for (;;) {
         ++counts[1];
         if (samples == 2) {
@@ -257,7 +290,13 @@ static void second(void)
                 showing_frame = 0;
                 enum action event = events[tail % 8];
                 ++tail;
-                if (!playing) input_action(&input, event);
+                if (!playing) {
+#ifdef RESPECT_STORAGE
+                    if (!storage_menu_action(&input, event)) input_action(&input, event);
+#else
+                    input_action(&input, event);
+#endif
+                }
                 else if (event == BACK) leave_game();
                 else game_event(3, event == MENU ? 'a' : 'd');
             } else {

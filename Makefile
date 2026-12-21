@@ -38,9 +38,21 @@ test-t01-host: build/respect-flash.bin test-image
 	python3 -m tests.flash_image $(CROSS)nm
 
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h hal/display.h
+ifneq ($(strip $(STORAGE_OFFSET)),)
+STORAGE_FLAGS = -DRESPECT_STORAGE -DRESPECT_STORAGE_OFFSET=$(STORAGE_OFFSET)
+STORAGE_SRC = filesystem/store.c filesystem/banks.c filesystem/flash.c arch/xtensa/storage.c
+KERNEL += hal/storage.h $(STORAGE_SRC)
+endif
+build/storage-config: FORCE | build
+	@printf '%s\n' '$(STORAGE_OFFSET)' > $@.tmp
+	@cmp -s $@.tmp $@ || mv $@.tmp $@
+	@rm -f $@.tmp
+FORCE:
+.PHONY: FORCE
+build/kernel.elf: build/storage-config
 build/kernel.elf: sdk/examples/calc.json sdk/examples/snake.json
 build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
-	$(LINK) -DKERNEL -DMAIN=kernel_main -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
+	$(LINK) -DKERNEL -DMAIN=kernel_main $(STORAGE_FLAGS) -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 	$(CROSS)objcopy -O binary -j .text -j .rodata $< build/kernel.bin
