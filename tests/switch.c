@@ -5,6 +5,9 @@
 #include "runtime/package.h"
 
 void vm_init(void) {}
+int game_open(struct grid_frame *grid) { (void)grid; abort(); }
+int game_close(void) { abort(); }
+int vm_step(unsigned type, unsigned value) { (void)type; (void)value; abort(); }
 int calculate(unsigned op, unsigned operands, int32_t *answer)
 { (void)op; (void)operands; (void)answer; abort(); }
 int package_command(const char *cmd, const char *args, struct frame_result *f)

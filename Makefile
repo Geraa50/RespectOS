@@ -93,7 +93,7 @@ test-vm: wasm3 build/probe.wasm build/snake.hype
 	build/test-vm build/probe.wasm
 
 build/vm.o: runtime/vm.c runtime/vm.h Makefile | wasm3
-	$(CROSS)gcc -Os -I. -mabi=call0 -ffreestanding -fno-builtin -nostdlib -r -DM3_THREAD_LOCAL= -DM3_HAS_THREAD_LOCAL=0 $(M3_FLAGS) $(M3_SRC) runtime/vm.c -Wl,--gc-sections,-u,vm_run -o $@
+	$(CROSS)gcc -Os -I. -mabi=call0 -ffreestanding -fno-builtin -nostdlib -r -DM3_THREAD_LOCAL= -DM3_HAS_THREAD_LOCAL=0 $(M3_FLAGS) $(M3_SRC) runtime/vm.c -Wl,--gc-sections,-u,vm_run,-u,vm_play,-u,vm_step -o $@
 
 HASH_REV = cfbde48414baacf51fc7c74f275190881f037d32
 .PHONY: hash
@@ -102,7 +102,10 @@ hash: | build
 	test "$$(git -C build/hash rev-parse HEAD)" = $(HASH_REV)
 	git -C build/hash diff --quiet HEAD -- sha256.c sha256.h
 
-.PHONY: send-probe
+.PHONY: send-probe check-snake
+check-snake: build/snake.hype
+	uv run --no-project --with pyserial python -m tests.snake $(PORT)
+
 send-probe: build/probe.hype
 	uv run --no-project --with pyserial python -m tools.send $(PORT) $<
 

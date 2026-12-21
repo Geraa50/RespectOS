@@ -12,6 +12,7 @@ struct terminal {
     void (*shutdown)(int reboot);
     void (*package)(const char *, const char *);
     int (*calculate)(unsigned, unsigned, int32_t *);
+    int (*game)(const char *);
 };
 
 void terminal_feed(struct terminal *t, uint8_t c);

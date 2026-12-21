@@ -5,6 +5,7 @@
 #include "graphics/console.h"
 #include "heap.h"
 #include "runtime/package.h"
+#include <string.h>
 
 static _Alignas(16) uint8_t counter_stack[2048], terminal_stack[16384];
 static void *frames[2];
@@ -93,8 +94,9 @@ static void package(const char *cmd, const char *args)
 {
     struct frame_result f;
     int status = package_command(cmd, args, &f);
-    if (status == 3) {
-        output("Calculator | RAM | no permissions\r\nInstall? /yes or /no");
+    if (status == 3 || status == 4) {
+        output(status == 3 ? "Calculator" : "Snake");
+        output(" | RAM | no permissions\r\nInstall? /yes or /no");
         return;
     }
     if (status != 2) { output(status ? "OK" : "ERR package"); return; }
@@ -106,6 +108,74 @@ static void package(const char *cmd, const char *args)
             console->rows(y, 1, blank, (struct ink){f.color, f.color});
         showing_frame = 1;
     }
+}
+
+static struct grid_frame grid;
+static int playing;
+static uint32_t last_move;
+
+static void render_grid(int first_frame)
+{
+    static uint8_t previous_grid[GRID_H][GRID_W];
+    static const uint8_t sprites[][8] = {
+        {0}, {0,60,126,126,126,126,60,0}, {60,126,219,219,255,255,126,60},
+        {16,8,54,127,127,127,54,0}, {129,66,36,24,24,36,66,129},
+        {0,0,126,126,126,126,0,0}, {0,0,0,24,24,0,0,0}
+    };
+    if (!lcd) return;
+    uint8_t rows[8][GRID_W] = {0};
+    struct ink ink = {0xffff, 0};
+    if (first_frame) console->rows(128, 7, rows, ink);
+    for (unsigned y = 0; y < GRID_H; ++y) {
+        if (!first_frame && !memcmp(previous_grid[y], grid.cells[y], GRID_W)) continue;
+        for (unsigned x = 0; x < GRID_W; ++x) {
+            unsigned cell = grid.cells[y][x];
+            if (cell >= sizeof sprites / sizeof sprites[0]) cell = 0;
+            for (unsigned j = 0; j < 8; ++j) rows[j][x] = sprites[cell][j];
+        }
+        console->rows(8 * y, 8, rows, ink);
+        memcpy(previous_grid[y], grid.cells[y], GRID_W);
+    }
+}
+
+static void leave_game(void)
+{
+    playing = 0;
+    if (lcd) screen_restore();
+    output(game_close() ? "Snake stopped" : "ERR snake");
+}
+
+static void game_event(unsigned type, unsigned key)
+{
+    unsigned before = grid.serial;
+    if (!vm_step(type, key)) leave_game();
+    else if (grid.serial != before) render_grid(0);
+}
+
+static int game_line(const char *line)
+{
+    if (!playing) {
+        if (strcmp(line, "/snake")) return 0;
+        playing = game_open(&grid);
+        if (!playing) { output("ERR snake"); return 1; }
+        render_grid(1);
+        last_move = switches;
+        console->write_text("Snake: a/d turn, r restart, q exit");
+    } else if (!strcmp(line, "q")) leave_game();
+    else if (!strcmp(line, "?")) {
+        metric("Frame: ", grid.serial);
+        for (unsigned y = 0; y < GRID_H; ++y)
+            for (unsigned x = 0; x < GRID_W; ++x)
+                if (grid.cells[y][x] == 2) {
+                    metric(" x: ", x);
+                    metric(" y: ", y);
+                    return 1;
+                }
+    } else if (!strcmp(line, "a") || !strcmp(line, "d") || !strcmp(line, "r")) {
+        game_event(3, *line);
+        if (playing) console->write_text("OK");
+    } else console->write_text("ERR key");
+    return 1;
 }
 
 static void submitted(const char *line)
@@ -136,25 +206,37 @@ static void second(void)
     term.shutdown = shutdown;
     term.package = package;
     term.calculate = calculate;
+    term.game = game_line;
     vm_init();
     for (;;) {
         ++counts[1];
         if (samples == 2) {
+            if (playing && switches - last_move >= 32) {
+                last_move = switches;
+                game_event(2, 0);
+                if (!playing) redraw = lcd;
+            }
             unsigned menu = input.menu, ru = input.russian;
             if (tail != head) {
                 showing_frame = 0;
                 enum action event = events[tail % 8];
                 ++tail;
-                input_action(&input, event);
+                if (!playing) input_action(&input, event);
+                else if (event == BACK) leave_game();
+                else game_event(3, event == MENU ? 'a' : 'd');
             } else {
                 int c = console->read_byte();
                 if (c < 0) {
-                    if (redraw && !showing_frame) screen_flush(term.line, term.length);
+                    if (redraw && !showing_frame && !playing) screen_flush(term.line, term.length);
                     redraw = 0;
                     continue;
                 }
-                if (c != '\n' || !term.cr) showing_frame = 0;
-                input_byte(&input, &term, c);
+                if (showing_frame && (c != '\n' || !term.cr)) {
+                    screen_restore();
+                    showing_frame = 0;
+                }
+                if (playing) terminal_feed(&term, c);
+                else input_byte(&input, &term, c);
             }
             if (lcd && (menu != input.menu || ru != input.russian))
                 screen_mode(input.menu, input.russian);

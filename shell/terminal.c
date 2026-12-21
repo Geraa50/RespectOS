@@ -95,7 +95,7 @@ static void execute(struct terminal *t)
     }
     else if (slash && equal(cmd, "ps") && !*spaces(args)) t->info(2);
     else if (slash && equal(cmd, "mem") && !*spaces(args)) t->info(3);
-    else if (slash && t->package && (equal(cmd, "offer") || equal(cmd, "yes") ||
+    else if (slash && t->package && (equal(cmd, "offer") || equal(cmd, "game-offer") || equal(cmd, "yes") ||
              equal(cmd, "no") || equal(cmd, "begin") || equal(cmd, "chunk") ||
              equal(cmd, "install") || equal(cmd, "run"))) t->package(cmd, args);
     else if (slash) t->write("ERR command");
@@ -124,7 +124,7 @@ void terminal_feed(struct terminal *t, uint8_t c)
     if (c == '\r' || c == '\n') {
         t->line[t->length] = 0;
         if (t->rejected || !valid_utf8((const uint8_t *)t->line)) t->write("ERR input");
-        else {
+        else if (!t->game || !t->game(t->line)) {
             if (t->submitted) t->submitted(t->line);
             execute(t);
         }

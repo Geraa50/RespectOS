@@ -4,6 +4,9 @@
 
 extern const uint8_t profile_start[], profile_end[];
 extern const uint8_t calc_start[], calc_end[];
+extern const uint8_t snake_start[], snake_end[];
+static uint8_t game[4096];
+static unsigned game_size;
 static uint8_t calculator[4096];
 static unsigned calculator_size;
 static uint8_t staging[4096], installed[4096];
@@ -37,7 +40,8 @@ static int append(const char *s)
     return 1;
 }
 
-static int propose(const char *s)
+static int game_offer;
+static int propose(const char *s, int snake)
 {
     if (strlen(s) != 64 || offer != IDLE) return 0;
     for (unsigned i = 0; i < sizeof proposed; ++i) {
@@ -47,7 +51,8 @@ static int propose(const char *s)
     }
     received = 0;
     offer = OFFERED;
-    return 3;
+    game_offer = snake;
+    return snake ? 4 : 3;
 }
 
 static int run(const uint8_t *code, unsigned n, unsigned value, struct frame_result *result)
@@ -68,7 +73,8 @@ static int install(struct frame_result *result)
     int calc = m == (uintptr_t)calc_end - (uintptr_t)calc_start &&
         !memcmp(raw, calc_start, m - 4) && !memcmp(raw + m - 3, "\"}\n", 3) &&
         raw[m - 4] >= '0' && raw[m - 4] <= '9';
-    if (!calc && (m != (uintptr_t)profile_end - (uintptr_t)profile_start ||
+    int snake = m == (uintptr_t)snake_end - (uintptr_t)snake_start && !memcmp(raw, snake_start, m);
+    if (!snake && !calc && (m != (uintptr_t)profile_end - (uintptr_t)profile_start ||
                   memcmp(raw, profile_start, m))) return 0;
     SHA256_CTX ctx;
     uint8_t digest[32];
@@ -77,8 +83,16 @@ static int install(struct frame_result *result)
     sha256_update(&ctx, staging + 52, size - 52);
     sha256_final(&ctx, digest);
     if (memcmp(staging + 20, digest, 32)) return 0;
-    if (offer == ACCEPTED && (!calc || memcmp(proposed, digest, 32))) return 0;
+    if (offer == ACCEPTED && (!(game_offer ? snake : calc) || memcmp(proposed, digest, 32))) return 0;
     const uint8_t *code = staging + 52 + m;
+    if (snake) {
+        struct grid_frame trial;
+        int ok = vm_play(code, n, &trial) && vm_step(2, 0) && vm_close();
+        if (vm_cleanup() || !ok || trial.serial < 2) return 0;
+        memcpy(game, code, n);
+        game_size = n;
+        return 1;
+    }
     if (calc) {
         const char *error = vm_event(code, n, '+', (6u << 16) | 7, result);
         if (vm_cleanup() || error || result->answer != 13) return 0;
@@ -90,6 +104,19 @@ static int install(struct frame_result *result)
     memcpy(installed, code, n);
     active = n;
     return 1;
+}
+
+int game_open(struct grid_frame *grid)
+{
+    if (game_size && vm_play(game, game_size, grid)) return 1;
+    vm_cleanup();
+    return 0;
+}
+
+int game_close(void)
+{
+    int ok = vm_close();
+    return !vm_cleanup() && ok;
 }
 
 int calculate(unsigned op, unsigned operands, int32_t *answer)
@@ -104,7 +131,8 @@ int calculate(unsigned op, unsigned operands, int32_t *answer)
 
 int package_command(const char *cmd, const char *args, struct frame_result *result)
 {
-    if (!strcmp(cmd, "offer")) return propose(args);
+    if (!strcmp(cmd, "offer")) return propose(args, 0);
+    if (!strcmp(cmd, "game-offer")) return propose(args, 1);
     if (!strcmp(cmd, "no") && !*args) {
         received = 0;
         offer = IDLE;

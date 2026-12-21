@@ -139,6 +139,12 @@ void screen_mode(unsigned menu, unsigned russian)
     in_menu = menu;
 }
 
+void screen_restore(void)
+{
+    dirty = (1u << LINES) - 1;
+    paint_title();
+}
+
 void screen_start(row_writer send)
 {
     writer = send;
