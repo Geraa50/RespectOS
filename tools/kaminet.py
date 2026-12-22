@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 import requests
 from watch import watch
 
@@ -122,7 +123,7 @@ def run(job):
     try:
         reason = watch(['opencode','run','--format','json','--agent',agent,'-m','kaminet/'+model,'--',
                       'Host only. No hardware, serial, flashing, secrets, commits, delegation or network. '+prompt],
-                     env, (30,90,None if '--complex' in sys.argv else 180), usage)
+                     env, (90,90,None) if '--complex' in sys.argv else (30,90,180), usage)
     except (OSError, ValueError, TypeError, AttributeError) as e:
         reason = type(e).__name__
     return reason, dict(model=model, seconds=round(time.monotonic()-start,2), tokens=usage, status=reason)
@@ -171,6 +172,45 @@ def dispatch(executor, data, tasks):
 
 if __name__ == '__main__':
     args = sys.argv[1:]
+    if '--background' in args:
+        cache.parent.mkdir(exist_ok=True)
+        args.remove('--background')
+        with tempfile.NamedTemporaryFile(dir=cache.parent, prefix='agents-', suffix='.log', delete=False) as log:
+            child = subprocess.Popen([sys.executable,'-u',__file__,*args], start_new_session=True,
+                                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            print('supervisor',child.pid,'log',log.name)
+        sys.exit(0)
+    if args and args[0]=='--draft':
+        # A single bounded suggestion for review, no repository or tool access.
+        batch = json.loads(cache.with_name('kaminet-catalog.json').read_text())
+        if not 0 <= time.time()-batch['time'] <= 1800:
+            sys.exit('Refresh --catalog first')
+        path,lo,hi,task = args[1:]
+        if not re.fullmatch(r'(tests|kernel|graphics|arch/xtensa)/[a-z_]+\.(c|mk)', path):
+            sys.exit('Not a source file')
+        source = subprocess.check_output(['git','ls-files','--error-unmatch',path],text=True).strip()
+        if source != path or Path(path).is_symlink():
+            sys.exit('Expected tracked source')
+        excerpt=''.join(Path(path).read_text().splitlines(True)[int(lo)-1:int(hi)])
+        if not 0 < len(excerpt) <= 6000:
+            sys.exit('Limit draft to 6000 characters')
+        batch.update(failed=[])
+        for model in rank(batch):
+            print('draft',model,path)
+            body=dict(model=model,max_tokens=1200,messages=[dict(role='user',content=task+' Return only minimal unified diff for '+path+'\n'+excerpt)])
+            try:
+                reply=api('/chat/completions',body)
+                choice=reply['choices'][0]
+                text=choice['message']['content']
+                if choice['finish_reason']=='stop' and text and '+' in text:
+                    with tempfile.NamedTemporaryFile(dir=cache.parent,prefix='draft-',suffix='.diff',mode='w',delete=False) as out:
+                        out.write(text)
+                    print(out.name,'tokens',(reply.get('usage') or {}).get('completion_tokens'))
+                    sys.exit(0)
+            except (requests.RequestException,ValueError,TypeError,KeyError,IndexError) as exc:
+                print(type(exc).__name__)
+            batch['ids']=catalog(batch['ids'])
+        sys.exit('No draft')
     if args and args[0] == '--catalog':
         ids = catalog()
         print('catalog', len(ids), 'shortlist', [m for m in pool if m in ids])
@@ -182,19 +222,26 @@ if __name__ == '__main__':
         cache.with_name('kaminet-catalog.json').write_text(json.dumps(dict(time=time.time(),ids=ids,tests=tests)))
         sys.exit(0)
     refresh = '--refresh' in args
-    tasks = [s for s in args if s not in ('--refresh','--complex')]
+    tasks = [s for s in args if s not in ('--refresh','--complex','--selected')]
     if any(re.search(r'esptool|/dev/tty|dialout|write_flash|erase_flash|прошить|записать flash', s, re.I) for s in tasks):
         sys.exit('Host jobs only')
     if len(tasks)>3:
         sys.exit(__doc__)
     with cf.ThreadPoolExecutor(3) as executor:
         data = json.loads(cache.read_text()) if cache.exists() else {}
-        if refresh or time.time()-data.get('time',0)>1800:
+        if '--selected' in args:
+            batch = json.loads(cache.with_name('kaminet-catalog.json').read_text())
+            if not 0 <= time.time()-batch['time'] <= 1800:
+                sys.exit('Refresh --catalog first')
+            failed = data.get('failed',[]) if data.get('time') == batch['time'] else []
+            data = dict(batch, failed=failed, runs=data.get('runs',[]))
+            save(data)
+        elif refresh or time.time()-data.get('time',0)>1800:
             ids = catalog()
             tests = list(executor.map(probe, [m for m in pool if m in ids]))
             data = dict(time=time.time(), ids=catalog(ids) if any('error' in r for r in tests) else ids, tests=tests, failed=[], runs=data.get('runs', []))
             save(data)
-        if len(rank(data)) < 3:
+        if len(rank(data)) < 3 and '--selected' not in args:
             reserve = ['gpt-6.1-sol','qwen3-coder-plus','glm-5.4','qwen3.8-max','gemini-3.5-flash-lite']
             available = [m for m in reserve if m in data['ids'] and not any(r['model']==m for r in data['tests'])]
             data['tests'].extend(executor.map(probe,available))
