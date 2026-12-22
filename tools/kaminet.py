@@ -1,4 +1,4 @@
-"""Run from project root: python3 tools/kaminet.py [--refresh] [task1 task2 task3]."""
+"""Host only: python3 tools/kaminet.py [--refresh] [--complex] [task1 task2 task3]."""
 import concurrent.futures as cf
 import json
 import os
@@ -8,14 +8,17 @@ import subprocess
 import sys
 import time
 import requests
+from watch import watch
 
 config = Path('opencode.json')
-cfg = json.loads(config.read_text())
-provider = cfg['provider']['kaminet']
-opts = provider['options']
-key = opts['apiKey']
-assert key.startswith('{file:') and opts['baseURL'].rstrip('/') == 'https://ai.kaminet.xyz/kaminet/v1'
-headers = {'Authorization': 'Bearer ' + Path(key[6:-1]).expanduser().read_text().strip()}
+if __name__ == '__main__':
+    cfg = json.loads(config.read_text())
+    provider = cfg['provider']['kaminet']
+    opts = provider['options']
+    key = opts['apiKey']
+    if not key.startswith('{file:') or opts['baseURL'].rstrip('/') != 'https://ai.kaminet.xyz/kaminet/v1':
+        sys.exit('Unexpected provider configuration')
+    headers = {'Authorization': 'Bearer ' + Path(key[6:-1]).expanduser().read_text().strip()}
 cache = Path('build/kaminet.json')
 pool = ['gpt-6.3-astra', 'gpt-6.2-astra', 'claude-fable-5.2', 'claude-opus-5', 'claude-sonnet-5', 'gpt-6.2-sol',
         'grok-4.7', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6.1-terra']
@@ -23,13 +26,19 @@ pool = ['gpt-6.3-astra', 'gpt-6.2-astra', 'claude-fable-5.2', 'claude-opus-5', '
 
 def api(path, body=None):
     r = requests.request('GET' if body is None else 'POST', opts['baseURL'].rstrip('/') + path,
-                         headers=headers, json=body, timeout=60, allow_redirects=False)
+                         headers=headers, json=body, timeout=(5, 25), allow_redirects=False)
     r.raise_for_status()
     return r.json()
 
 
-def catalog():
-    return [m['id'] for m in api('/models')['data']]
+def catalog(previous=None):
+    try:
+        return [m['id'] for m in api('/models')['data']]
+    except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+        print('catalog unavailable:', type(e).__name__, flush=True)
+        if previous is None:
+            sys.exit('No current catalog')
+        return previous
 
 
 def probe(model):
@@ -48,7 +57,6 @@ def probe(model):
         answer = api('/chat/completions', body)['choices'][0]['message']['content']
         result['stage'] = 'expression'
         expr = re.sub(r'\s+', '', answer).strip('`;').removeprefix('c').strip('`;')
-        result['answer'] = answer[:180]
         if re.fullmatch(r'\(?\(?i<=size\)?&&\(?len<=\(?size-i\)?\)?\)?', expr) and expr.count('(')==expr.count(')') or expr in ('len<=size&&i<=size-len','(len<=size)&&(i<=size-len)'):
             result['stage'] = 'pass'
     except Exception as e:
@@ -89,25 +97,63 @@ def configure(routes):
 def run(job):
     i, prompt, model = job
     agent = f'developer-{i+1}'
-    env = dict(os.environ, OPENCODE_CONFIG_CONTENT=json.dumps({'agent': {agent: {'mode':'all', 'model':'kaminet/'+model}}}))
+    permissions = {'task':'deny', 'bash':{'*':'deny','git diff*':'allow','git status*':'allow',
+                   'git ls-files*':'allow','make -s -f tests/storage_vm.mk test-storage-vm':'allow'}}
+    env = dict(os.environ, OPENCODE_CONFIG_CONTENT=json.dumps({'agent': {agent: {'mode':'all', 'model':'kaminet/'+model, 'permission':permissions}}}))
     print('start', agent, model, time.time(), flush=True)
     try:
-        proc = subprocess.run(['opencode','run','--format','json','--agent',agent,'-m','kaminet/'+model,'--',prompt],
-                              env=env, capture_output=True, text=True, timeout=480)
-    except subprocess.TimeoutExpired as e:
-        return False, b'tool_use' in (e.stdout or b'')
-    events = [json.loads(s) for s in proc.stdout.splitlines() if s.startswith('{')]
-    text = [e['part']['text'] for e in events if e['type']=='text']
-    tools = [e['part']['tool'] for e in events if e['type']=='tool_use']
-    ok = not proc.returncode and text and events[-1]['type']=='step_finish' and not any(e['type']=='error' for e in events)
-    print('end',agent,model,time.time(),tools, text[-1][:1200] if ok else 'failed', flush=True)
-    return bool(ok), bool(tools)
+        return watch(['opencode','run','--format','json','--agent',agent,'-m','kaminet/'+model,'--',
+                      'Host only. No hardware, serial, flashing, secrets, commits, delegation or network. '+prompt],
+                     env, (30,90,300 if '--complex' in sys.argv else 180))
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        return type(e).__name__
+
+
+def dispatch(executor, data, tasks):
+    active = {}
+    blocked = False
+
+    def submit(i, retry=False):
+        nonlocal blocked
+        routes = rank(data)
+        if not routes:
+            blocked = True
+            print('No verified alternative', i, flush=True)
+            return
+        model = min(routes, key=lambda m: sum(x[1]==m for x in active.values()))
+        prompt = tasks[i]
+        if retry:
+            diff = subprocess.check_output(['git','diff','HEAD','--name-only','-z'], timeout=5)
+            new = subprocess.check_output(['git','ls-files','--others','--exclude-standard','-z'], timeout=5)
+            paths = [os.fsdecode(p) for p in (diff+new).split(b'\0') if p and os.fsdecode(p) in prompt]
+            prompt = (f'Interrupted job. Known matching modified or new paths: {paths!r}. '
+                      'First inspect git diff HEAD and untracked files for your assigned paths. Preserve partial work; '
+                      'only finish missing steps and verify. '+prompt)
+        active[executor.submit(run,(i,prompt,model))] = i,model
+
+    for i in range(len(tasks)):
+        submit(i)
+    while active:
+        future = next(cf.as_completed(active))
+        i, model = active.pop(future)
+        reason = future.result()
+        print('end', i, model, reason, flush=True)
+        if reason != 'ok':
+            data['failed'].append(model)
+            save(data)
+            data['ids'] = catalog(data['ids'])
+            save(data)
+            submit(i, True)
+    if blocked:
+        sys.exit('Incomplete jobs')
 
 
 if __name__ == '__main__':
     args = sys.argv[1:]
     refresh = '--refresh' in args
-    tasks = [s for s in args if s != '--refresh']
+    tasks = [s for s in args if s not in ('--refresh','--complex')]
+    if any(re.search(r'esptool|/dev/tty|dialout|write_flash|erase_flash|прошить|записать flash', s, re.I) for s in tasks):
+        sys.exit('Host jobs only')
     if len(tasks)>3:
         sys.exit(__doc__)
     with cf.ThreadPoolExecutor(3) as executor:
@@ -115,26 +161,18 @@ if __name__ == '__main__':
         if refresh or time.time()-data.get('time',0)>1800:
             ids = catalog()
             tests = list(executor.map(probe, [m for m in pool if m in ids]))
-            data = dict(time=time.time(), ids=catalog() if any('error' in r for r in tests) else ids, tests=tests, failed=[])
+            data = dict(time=time.time(), ids=catalog(ids) if any('error' in r for r in tests) else ids, tests=tests, failed=[])
             save(data)
-        pending = list(enumerate(tasks))
-        while True:
-            routes = rank(data)
-            print('routes', routes, flush=True)
-            if not routes:
-                sys.exit('No verified route')
-            configure(routes)
-            if not pending:
-                break
-            jobs = [(i,p,routes[i%len(routes)]) for i,p in pending]
-            pending = []
-            for (i,p,m),(ok,used) in zip(jobs,executor.map(run,jobs)):
-                if not ok:
-                    data['ids'] = catalog()
-                    data['failed'].append(m)
-                    save(data)
-                    if used:
-                        if rank(data):
-                            configure(rank(data))
-                        sys.exit('Review partial work before retry')
-                    pending.append((i,p))
+        if len(rank(data)) < 3:
+            reserve = ['gpt-6.1-sol','qwen3-coder-plus','glm-5.4','qwen3.8-max','gemini-3.5-flash-lite']
+            available = [m for m in reserve if m in data['ids'] and not any(r['model']==m for r in data['tests'])]
+            data['tests'].extend(executor.map(probe,available))
+            save(data)
+        routes = rank(data)
+        print('catalog', len(data['ids']), 'routes', routes, flush=True)
+        if not routes:
+            sys.exit('No verified route')
+        configure(routes)
+        dispatch(executor,data,tasks)
+        if rank(data):
+            configure(rank(data))
