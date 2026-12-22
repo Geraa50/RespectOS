@@ -25,9 +25,9 @@ pool = ['gpt-6.3-astra', 'gpt-6.2-astra', 'claude-fable-5.2', 'claude-opus-5', '
         'grok-4.7', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6.1-terra']
 
 
-def api(path, body=None):
+def api(path, body=None, timeout=None):
     r = requests.request('GET' if body is None else 'POST', opts['baseURL'].rstrip('/') + path,
-                         headers=headers, json=body, timeout=(5, 60 if body else 25), allow_redirects=False)
+                         headers=headers, json=body, timeout=(5, timeout or (60 if body else 25)), allow_redirects=False)
     r.raise_for_status()
     return r.json()
 
@@ -81,6 +81,56 @@ def probe(model):
         result['end_to_end_tps'] = round(sum(counts)/elapsed, 2)
     print(result, flush=True)
     return result
+
+
+def ping(model):
+    start = time.monotonic()
+    row = dict(model=model)
+    try:
+        body = dict(model=model, messages=[dict(role='user', content='Reply with exactly OK')],
+                    max_tokens=128, stream=False)
+        reply = api('/chat/completions', body, timeout=30)
+        choice = reply['choices'][0]
+        text = (choice['message'].get('content') or '').strip()
+        row['status'] = 'ok' if text == 'OK' else ('other' if text else 'empty')
+        row['truncated'] = choice.get('finish_reason') == 'length'
+        n = (reply.get('usage') or {}).get('completion_tokens')
+        row['output_tokens'] = n if type(n) is int else None
+    except (requests.RequestException, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        row['status'] = str(getattr(getattr(exc,'response',None),'status_code',type(exc).__name__))
+    row['seconds'] = round(time.monotonic()-start, 3)
+    return row
+
+
+def benchmark():
+    previous = cache.with_name('kaminet-catalog.json')
+    snapshot = json.loads(previous.read_text()) if previous.exists() else {}
+    ids = snapshot['ids'] if 0 <= time.time()-snapshot.get('time',0)<120 else catalog()
+    report = dict(start=time.time(), ids=ids, results=[], tests=[])
+    cache.parent.mkdir(exist_ok=True)
+    target = cache.with_name(f'kaminet-bench-{int(report["start"])}.json')
+    print(target, len(ids), flush=True)
+
+    def record(key, row):
+        report[key].append(row)
+        target.write_text(json.dumps(report,indent=2))
+        if key == 'results':
+            print(row, flush=True)
+
+    with cf.ThreadPoolExecutor(3) as executor:
+        pending = [executor.submit(ping,m) for m in dict.fromkeys(ids)]
+        for job in cf.as_completed(pending):
+            record('results', job.result())
+        current = catalog([])
+        report['updated_ids'] = current
+        for job in cf.as_completed([executor.submit(ping,m) for m in sorted(set(current)-set(ids))]):
+            record('results', job.result())
+        passed = [r for r in sorted(report['results'],key=lambda r:r['seconds'])
+                  if r['status']=='ok' and not r['truncated'] and r['model'] in (current or ids)]
+        for job in cf.as_completed([executor.submit(probe,r['model']) for r in passed[:6]]):
+            record('tests', job.result())
+    report['end'] = time.time()
+    target.write_text(json.dumps(report,indent=2))
 
 
 def save(data):
@@ -179,6 +229,9 @@ if __name__ == '__main__':
             child = subprocess.Popen([sys.executable,'-u',__file__,*args], start_new_session=True,
                                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             print('supervisor',child.pid,'log',log.name)
+        sys.exit(0)
+    if args == ['--bench']:
+        benchmark()
         sys.exit(0)
     if args and args[0]=='--draft':
         # A single bounded suggestion for review, no repository or tool access.

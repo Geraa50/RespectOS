@@ -6,6 +6,8 @@
 
 ## Исполнители и Mini App · 22.12.2026
 
+15:06 UTC+6: `python3 tools/kaminet.py --background --bench` проверяет весь каталог ключа в обход Mini App и сохраняет локальный отчёт без изменения маршрутов. Два точных ответа из 29, обе проверки инструментов остановились на 503. См. docs/TESTS.md.
+
 См. docs/TESTS.md: у `--complex` больше нет общего предела, остановка при отсутствии прогресса сохранена. `python3 tools/kaminet.py --catalog` вернул 44 записи, не гарантия Tool Calling. Для сверки провайдеров — https://ai.kaminet.xyz/ .
 
 Локально: `uv run tools/kaminet_app.py` открывает Telegram Web в Firefox через Playwright без Telethon, api_id и api_hash. При необходимости `uv run --no-project --with playwright==1.66.1 playwright install firefox`. Войти вручную по QR или телефону, открыть проверенного бота Kaminet, затем Mini App. Закрыть окно, не выходя из аккаунта. Отдельный профиль `~/.local/share/respectos/kaminet/telegram-web` (700) не пересылать и не давать исполнителям. Отзыв сеанса: Telegram → Устройства. На Ubuntu в тестовом профиле без авторизации проверены повторный запуск с сохранением тестовой cookie и HTTP 200 для Telegram Web. Mini App и выпуск ключей не проверены.
