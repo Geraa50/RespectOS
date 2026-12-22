@@ -8,7 +8,7 @@
 
 См. docs/TESTS.md: у `--complex` больше нет общего предела, остановка при отсутствии прогресса сохранена. `python3 tools/kaminet.py --catalog` вернул 44 записи, не гарантия Tool Calling. Для сверки провайдеров — https://ai.kaminet.xyz/ .
 
-Локально: `uv run --no-project --with playwright==1.66.1 playwright install chromium --no-shell`, затем `uv run tools/kaminet_app.py`. Нужны графический терминал, официальная ссылка Mini App, собственные api_id и api_hash с my.telegram.org. Вводить только локально. Проверить бота и домен. Telethon сохраняет сессию и настройки в `~/.local/share/respectos/kaminet/` (700/600, без шифрования; не защищает от процессов того же пользователя). Не пересылать URL окна, config.json и telegram.session. Отозвать сеанс можно в Telegram → Устройства. Chromium временный. Проверены импорты и сериализация обоих запросов Telethon без входа; реальное открытие и интерфейс выпуска ключей пока не проверены. Скрипт не выпускает ключи автоматически.
+Локально: `uv run tools/kaminet_app.py` открывает Telegram Web в Firefox через Playwright без Telethon, api_id и api_hash. При необходимости `uv run --no-project --with playwright==1.66.1 playwright install firefox`. Войти вручную по QR или телефону, открыть проверенного бота Kaminet, затем Mini App. Закрыть окно, не выходя из аккаунта. Отдельный профиль `~/.local/share/respectos/kaminet/telegram-web` (700) не пересылать и не давать исполнителям. Отзыв сеанса: Telegram → Устройства. На Ubuntu в тестовом профиле без авторизации проверены повторный запуск с сохранением тестовой cookie и HTTP 200 для Telegram Web. Mini App и выпуск ключей не проверены.
 
 ## Состояние T09 на ПК · 21.12.2026
 
