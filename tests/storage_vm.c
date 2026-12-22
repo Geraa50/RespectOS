@@ -128,13 +128,14 @@ static void check_apps(void)
     int32_t answer;
     assert(calculate('+', (6u << 16) | 7, &answer) && answer == 13);
     assert(calculate('+', (19u << 16) | 4, &answer) && answer == 23);
+    assert(calculate('^', (7u << 16) | 2, &answer) && answer == 49);
     struct grid_frame grid;
     assert(game_open(&grid) && grid.cells[7][12] == 2);
     for (unsigned i = 0; i < 4; ++i) assert(vm_step(2, 0));
     assert(grid.cells[7][16] == 2 && grid.cells[15][0] == 5);
     assert(vm_step(3, 'a') && vm_step(2, 0) && grid.cells[6][16] == 2);
     assert(vm_step(3, 'r') && grid.cells[7][12] == 2 && game_close());
-    assert(calc_checks == 3 && snake_checks == 2);
+    assert(calc_checks == 4 && snake_checks == 2);
 }
 
 int main(int argc, char **argv)

@@ -1,6 +1,6 @@
 CC ?= cc
 WARN = -Wall -Wextra -Werror
-CALC ?= $(HOME)/.local/state/respectos/7047abd9-c790-4afd-8a26-337de244dd10/calc.hype
+CALC ?= $(HOME)/.local/state/respectos/bed8871a-847c-463c-86d4-30f109e6954d/calc.hype
 SNAKE ?= $(HOME)/.local/state/respectos/d3b24e67-726a-420c-9d19-54f0d0d3d98a/snake.hype
 M3 = build/wasm3/source
 M3_SRC = $(addprefix $(M3)/m3_,$(addsuffix .c,bind code compile core deterministic env exec function info module parse validate xxh64))

@@ -124,16 +124,34 @@ static void run_calculator(void)
     output("calc 6 + 7 = ");
     metric("", (uint32_t)answer);
     output("\r\n");
+    if (!calculate('^', (7u << 16) | 2, &answer)) {
+        output("ERR calc");
+        return;
+    }
+    output("calc 7 ^ 2 = ");
+    metric("", (uint32_t)answer);
+    output("\r\n");
 }
 
 static int game_line(const char *line);
 
 static int storage_menu_action(struct input_state *input, enum action event)
 {
-    if (!input->menu || (event != MENU && event != BACK)) return 0;
-    if (event == MENU) run_calculator();
-    else game_line("/snake");
-    input_action(input, event);
+    if (!input->menu) return 0;
+    if (event == MENU) {
+        input_action(input, BACK);
+        run_calculator();
+        return 1;
+    }
+    if (event == LAYOUT) {
+        input_action(input, BACK);
+        game_line("/snake");
+        return 1;
+    }
+    if (event == BACK) {
+        input_action(input, event);
+        return 1;
+    }
     return 1;
 }
 #endif
@@ -292,7 +310,11 @@ static void second(void)
                 ++tail;
                 if (!playing) {
 #ifdef RESPECT_STORAGE
-                    if (!storage_menu_action(&input, event)) input_action(&input, event);
+                    if (!storage_menu_action(&input, event)) {
+                        input_action(&input, event);
+                        if (!menu && input.menu)
+                            output("Menu: A calc 6+7 and 7^2 | B Snake\r\n");
+                    }
 #else
                     input_action(&input, event);
 #endif
