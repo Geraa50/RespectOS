@@ -1,7 +1,7 @@
 CC ?= cc
 WARN = -Wall -Wextra -Werror
-CALC ?= /home/geraa/.local/state/respectos/7047abd9-c790-4afd-8a26-337de244dd10/calc.hype
-SNAKE ?= /home/geraa/.local/state/respectos/d3b24e67-726a-420c-9d19-54f0d0d3d98a/snake.hype
+CALC ?= $(HOME)/.local/state/respectos/7047abd9-c790-4afd-8a26-337de244dd10/calc.hype
+SNAKE ?= $(HOME)/.local/state/respectos/d3b24e67-726a-420c-9d19-54f0d0d3d98a/snake.hype
 M3 = build/wasm3/source
 M3_SRC = $(addprefix $(M3)/m3_,$(addsuffix .c,bind code compile core deterministic env exec function info module parse validate xxh64))
 M3_FLAGS = -I$(M3) -Dd_m3HasFloat=0 -Dd_m3HasExceptionHandling=0 -Dd_m3HasTypedRefs=0 -Dd_m3HasRefTypes=0 -Dd_m3HasWideArithmetic=0 -Dd_m3HasMemory64=0 -Dd_m3HasMultiMemory=0 -Dd_m3HasAtomics=0 -Dd_m3HasGasMetering=1 -Dd_m3MaxNativeStack=8192 -Dd_m3MaxFunctionStackHeight=128 -Dd_m3CodePageAlignSize=1024 -Dd_m3VerboseErrorMessages=0 -Dd_m3GuardedMemory=0 -Dd_m3MaxLinearMemoryPages=4 -ffunction-sections -fdata-sections
@@ -20,7 +20,8 @@ test-storage-vm: $(CALC) $(SNAKE) | build/hash build
 		$(M3_OBJ) build/storage-vm-real.o runtime/package.c build/storage-vm-profiles.o \
 		build/hash/sha256.c filesystem/flash.c filesystem/store.c filesystem/banks.c \
 		tests/storage_vm.c -Wl,--gc-sections -o build/test-storage-vm
-	build/test-storage-vm $(CALC) $(SNAKE) build/storage-vm-banks.bin
+	build/test-storage-vm install "$(CALC)" "$(SNAKE)" build/storage-vm-banks.bin
+	build/test-storage-vm open build/storage-vm-banks.bin
 
-build/storage-m3/%.o: $(M3)/%.c
-	$(CC) -Wall -Wextra $(VM3_FLAGS) -c $< -o $@
+build/storage-m3/%.o: $(M3)/%.c tests/storage_vm.mk
+	$(CC) -Wall -Wextra -Os $(VM3_FLAGS) -c $< -o $@

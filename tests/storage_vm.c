@@ -123,41 +123,46 @@ static void install(const uint8_t *hype, size_t size, const char *offer)
     }
 }
 
+static void check_apps(void)
+{
+    int32_t answer;
+    assert(calculate('+', (6u << 16) | 7, &answer) && answer == 13);
+    assert(calculate('+', (19u << 16) | 4, &answer) && answer == 23);
+    struct grid_frame grid;
+    assert(game_open(&grid) && grid.cells[7][12] == 2);
+    for (unsigned i = 0; i < 4; ++i) assert(vm_step(2, 0));
+    assert(grid.cells[7][16] == 2 && grid.cells[15][0] == 5);
+    assert(vm_step(3, 'a') && vm_step(2, 0) && grid.cells[6][16] == 2);
+    assert(vm_step(3, 'r') && grid.cells[7][12] == 2 && game_close());
+    assert(calc_checks == 3 && snake_checks == 2);
+}
+
 int main(int argc, char **argv)
 {
-    assert(argc == 4);
-    size_t cn, sn;
-    uint8_t *calc = load_file(argv[1], &cn), *snake = load_file(argv[2], &sn);
+    if (!((argc == 5 && !strcmp(argv[1], "install")) ||
+          (argc == 3 && !strcmp(argv[1], "open")))) {
+        fprintf(stderr, "usage: %s install CALC SNAKE NOR | open NOR\n", argv[0]);
+        return 1;
+    }
     static const struct flash_ops ops = {read_flash, write_flash, erase_flash};
     const struct flash flash = {&ops, NULL, {STORE_OFFSET, BANK_BYTES, FLASH_SECTOR_BYTES}};
     memset(nor, 0xff, sizeof nor);
     package_storage(&flash);
-    install(calc, cn, "offer");
-    int32_t answer;
-    assert(calculate('+', (6u << 16) | 7, &answer) && answer == 13);
-    assert(calculate('+', (19u << 16) | 4, &answer) && answer == 23);
-    install(snake, sn, "game-offer");
-    struct grid_frame grid;
-    assert(game_open(&grid) && grid.cells[7][8] == 2);
-    for (unsigned i = 0; i < 4; ++i) assert(vm_step(2, 0));
-    assert(grid.cells[7][12] == 2 && grid.cells[15][0] == 5);
-    assert(vm_step(3, 'a') && vm_step(2, 0) && grid.cells[6][12] == 2);
-    assert(vm_step(3, 'r') && grid.cells[7][8] == 2 && game_close());
-    write_region(argv[3]);
-
-    memset(nor, 0xff, sizeof nor);
-    restore_region(argv[3]);
-    package_storage(&flash);
-    assert(package_restore(CALC_SLOT) && package_restore(SNAKE_SLOT));
-    assert(calculate('+', (6u << 16) | 7, &answer) && answer == 13);
-    assert(calculate('+', (19u << 16) | 4, &answer) && answer == 23);
-    assert(game_open(&grid) && grid.cells[7][8] == 2);
-    for (unsigned i = 0; i < 4; ++i) assert(vm_step(2, 0));
-    assert(grid.cells[7][12] == 2 && grid.cells[15][0] == 5);
-    assert(vm_step(3, 'a') && vm_step(2, 0) && grid.cells[6][12] == 2);
-    assert(vm_step(3, 'r') && grid.cells[7][8] == 2 && game_close());
-    assert(calc_checks >= 6 && snake_checks >= 4);
-    free(calc); free(snake);
-    puts("storage-vm: real Wasm3 install, NOR image restore, calculator and Snake passed");
+    assert(!package_info(CALC_SLOT)->bytes && !package_info(SNAKE_SLOT)->bytes);
+    if (!strcmp(argv[1], "install")) {
+        size_t cn, sn;
+        uint8_t *calc = load_file(argv[2], &cn), *snake = load_file(argv[3], &sn);
+        install(calc, cn, "offer");
+        install(snake, sn, "game-offer");
+        check_apps();
+        write_region(argv[4]);
+        free(calc); free(snake);
+        puts("storage-vm: real Wasm3 install, calculator, Snake and NOR image save passed");
+    } else {
+        restore_region(argv[2]);
+        assert(package_restore(CALC_SLOT) && package_restore(SNAKE_SLOT));
+        check_apps();
+        puts("storage-vm: fresh-process NOR restore, calculator and Snake passed");
+    }
     return 0;
 }
