@@ -30,7 +30,7 @@ def stop(proc):
         pass
 
 
-def watch(cmd, env=None, limits=(30, 90, 180)):
+def watch(cmd, env=None, limits=(30, 90, 180), usage=None):
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):  # PR_SET_CHILD_SUBREAPER
         raise OSError('subreaper unavailable')
     first, idle, hard = limits
@@ -38,6 +38,7 @@ def watch(cmd, env=None, limits=(30, 90, 180)):
     last = None
     buf = b''
     seen = set()
+    counted = set()
     text = done = False
     with selectors.DefaultSelector() as sel, subprocess.Popen(
             cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -46,8 +47,9 @@ def watch(cmd, env=None, limits=(30, 90, 180)):
         try:
             sel.register(proc.stdout, selectors.EVENT_READ)
             while True:
-                deadline, reason = min((start+hard, 'hard'), (start+first, 'first')
-                                       if last is None else (last+idle, 'idle'))
+                deadline, reason = (start+first, 'first') if last is None else (last+idle, 'idle')
+                if hard is not None:
+                    deadline, reason = min((start+hard, 'hard'), (deadline, reason))
                 remaining = deadline - monotonic()
                 if remaining <= 0:
                     return reason
@@ -73,6 +75,14 @@ def watch(cmd, env=None, limits=(30, 90, 180)):
                         return 'error'
                     if kind == 'step_finish':
                         done = part.get('reason', 'stop') == 'stop'
+                        step = part.get('id') or line
+                        if usage is not None and step not in counted:
+                            counted.add(step)
+                            for name in ('input','output','reasoning'):
+                                n = (part.get('tokens') or {}).get(name)
+                                if type(n) is int and n >= 0:
+                                    usage[name] = usage.get(name, 0) + n
+                            print(proc.pid, 'tokens', usage or 'unknown', flush=True)
                         continue
                     if kind == 'text' and part.get('text','').strip():
                         token = ('text', part['text'])

@@ -41,9 +41,20 @@ time.sleep(10)''', 'first')
     def run(job):
         _, prompt, model = job
         if model == 'a':
-            return check(f"open('{path}','w').write('partial')\n"+pause, 'first')
+            return check(f"open('{path}','w').write('partial')\n"+pause, 'first'), {}
         assert 'Interrupted' in prompt and path.read_text() == 'partial'
-        return 'ok'
+        return 'ok', {}
     with patch.object(k,'run',run), patch.object(k,'save'), patch.object(k,'catalog',return_value=models):
         k.dispatch(executor,data,['host'])
         assert data['failed'] == ['a']
+
+usage = {}
+step = '''print('{"type":"step_finish","part":{"id":"a","tokens":{"output":15,"input":8}}}')\n'''
+assert k.watch([sys.executable,'-uc',event+step+step], limits=(1,1,None), usage=usage) == 'ok'
+assert usage == {'output':15, 'input':8}
+call = dict(id='one', function=dict(name='limits',arguments='{}'))
+def response(message, count):
+    return {'choices':[{'message':message}], 'usage':{'completion_tokens':count}}
+with patch.object(k,'api',side_effect=[response(dict(tool_calls=[call]),10),response(dict(content='i<=size&&len<=size-i'),12)]):
+    result = k.probe('fake')
+    assert result['output_tokens'] == 22 and result['stage'] == 'pass'

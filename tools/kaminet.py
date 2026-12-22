@@ -26,7 +26,7 @@ pool = ['gpt-6.3-astra', 'gpt-6.2-astra', 'claude-fable-5.2', 'claude-opus-5', '
 
 def api(path, body=None):
     r = requests.request('GET' if body is None else 'POST', opts['baseURL'].rstrip('/') + path,
-                         headers=headers, json=body, timeout=(5, 25), allow_redirects=False)
+                         headers=headers, json=body, timeout=(5, 60 if body else 25), allow_redirects=False)
     r.raise_for_status()
     return r.json()
 
@@ -44,24 +44,40 @@ def catalog(previous=None):
 def probe(model):
     start = time.monotonic()
     result = {'model': model, 'stage': 'tool'}
+    def completion():
+        response = api('/chat/completions', body)
+        usage = response.get('usage') or {}
+        for field in ('prompt_tokens', 'completion_tokens'):
+            n = usage.get(field)
+            result.setdefault(field, []).append(n if type(n) is int and n >= 0 else None)
+        choice = response['choices'][0]
+        result.setdefault('finish', []).append(choice.get('finish_reason'))
+        if choice.get('finish_reason') == 'length':
+            raise ValueError('truncated')
+        return choice['message']
     messages = [dict(role='user', content='Call limits once. Then return only a C boolean expression checking [off,off+n) fits a buffer of size cap. All size_t. Avoid overflow. Use the variable names returned by limits.')]
     tool = dict(type='function', function=dict(name='limits', parameters=dict(type='object', properties={})))
     body = dict(model=model, messages=messages, tools=[tool], max_tokens=512)
     try:
-        msg = api('/chat/completions', body)['choices'][0]['message']
+        msg = completion()
         call, = msg['tool_calls']
         if call['function']['name'] != 'limits' or json.loads(call['function']['arguments']) != {}:
             raise ValueError()
         result['stage'] = 'followup'
         messages.extend([msg, dict(role='tool', tool_call_id=call['id'], content='off=i, n=len, cap=size')])
-        answer = api('/chat/completions', body)['choices'][0]['message']['content']
+        answer = completion()['content']
         result['stage'] = 'expression'
         expr = re.sub(r'\s+', '', answer).strip('`;').removeprefix('c').strip('`;')
         if re.fullmatch(r'\(?\(?i<=size\)?&&\(?len<=\(?size-i\)?\)?\)?', expr) and expr.count('(')==expr.count(')') or expr in ('len<=size&&i<=size-len','(len<=size)&&(i<=size-len)'):
             result['stage'] = 'pass'
     except Exception as e:
         result['error'] = getattr(getattr(e, 'response', None), 'status_code', type(e).__name__)
-    result['seconds'] = round(time.monotonic()-start, 2)
+    elapsed = time.monotonic()-start
+    result['seconds'] = round(elapsed, 2)
+    counts = result.get('completion_tokens', [])
+    if len(counts) == 2 and None not in counts:
+        result['output_tokens'] = sum(counts)
+        result['end_to_end_tps'] = round(sum(counts)/elapsed, 2)
     print(result, flush=True)
     return result
 
@@ -73,7 +89,7 @@ def save(data):
 
 def rank(data):
     # Prefer the requested flagship shortlist, then latency among passing peers.
-    return [r['model'] for r in sorted(data['tests'], key=lambda r: (r['model'] not in pool[:4], r['seconds']))
+    return [r['model'] for r in sorted(data['tests'], key=lambda r: (r['model'] not in pool[:4], r['seconds'], -r.get('end_to_end_tps',0)))
             if r['stage'] == 'pass' and r['model'] in data['ids'] and r['model'] not in data['failed']]
 
 
@@ -101,12 +117,15 @@ def run(job):
                    'git ls-files*':'allow','make -s -f tests/storage_vm.mk test-storage-vm':'allow'}}
     env = dict(os.environ, OPENCODE_CONFIG_CONTENT=json.dumps({'agent': {agent: {'mode':'all', 'model':'kaminet/'+model, 'permission':permissions}}}))
     print('start', agent, model, time.time(), flush=True)
+    usage = {}
+    start = time.monotonic()
     try:
-        return watch(['opencode','run','--format','json','--agent',agent,'-m','kaminet/'+model,'--',
+        reason = watch(['opencode','run','--format','json','--agent',agent,'-m','kaminet/'+model,'--',
                       'Host only. No hardware, serial, flashing, secrets, commits, delegation or network. '+prompt],
-                     env, (30,90,300 if '--complex' in sys.argv else 180))
+                     env, (30,90,None if '--complex' in sys.argv else 180), usage)
     except (OSError, ValueError, TypeError, AttributeError) as e:
-        return type(e).__name__
+        reason = type(e).__name__
+    return reason, dict(model=model, seconds=round(time.monotonic()-start,2), tokens=usage, status=reason)
 
 
 def dispatch(executor, data, tasks):
@@ -136,8 +155,10 @@ def dispatch(executor, data, tasks):
     while active:
         future = next(cf.as_completed(active))
         i, model = active.pop(future)
-        reason = future.result()
-        print('end', i, model, reason, flush=True)
+        reason, stats = future.result()
+        data['runs'] = (data.get('runs', []) + [stats])[-100:]
+        save(data)
+        print('end', i, stats, flush=True)
         if reason != 'ok':
             data['failed'].append(model)
             save(data)
@@ -150,6 +171,16 @@ def dispatch(executor, data, tasks):
 
 if __name__ == '__main__':
     args = sys.argv[1:]
+    if args and args[0] == '--catalog':
+        ids = catalog()
+        print('catalog', len(ids), 'shortlist', [m for m in pool if m in ids])
+        if any(m not in ids for m in args[1:]) or len(args)>4:
+            sys.exit('Specify up to three listed models')
+        with cf.ThreadPoolExecutor(3) as executor:
+            tests = list(executor.map(probe, args[1:]))
+        cache.parent.mkdir(exist_ok=True)
+        cache.with_name('kaminet-catalog.json').write_text(json.dumps(dict(time=time.time(),ids=ids,tests=tests)))
+        sys.exit(0)
     refresh = '--refresh' in args
     tasks = [s for s in args if s not in ('--refresh','--complex')]
     if any(re.search(r'esptool|/dev/tty|dialout|write_flash|erase_flash|прошить|записать flash', s, re.I) for s in tasks):
@@ -161,7 +192,7 @@ if __name__ == '__main__':
         if refresh or time.time()-data.get('time',0)>1800:
             ids = catalog()
             tests = list(executor.map(probe, [m for m in pool if m in ids]))
-            data = dict(time=time.time(), ids=catalog(ids) if any('error' in r for r in tests) else ids, tests=tests, failed=[])
+            data = dict(time=time.time(), ids=catalog(ids) if any('error' in r for r in tests) else ids, tests=tests, failed=[], runs=data.get('runs', []))
             save(data)
         if len(rank(data)) < 3:
             reserve = ['gpt-6.1-sol','qwen3-coder-plus','glm-5.4','qwen3.8-max','gemini-3.5-flash-lite']
