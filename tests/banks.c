@@ -29,6 +29,7 @@ struct nor {
     int fail_next_read;
     int fail_after_body;
     int fail_after_magic;
+    int fail_after_magic_bit;
 };
 
 static void check_range(uint32_t offset, size_t size)
@@ -66,10 +67,26 @@ static int nor_write(void *context, uint32_t offset, const void *data,
     assert(nor->writes <= TRACE_LIMIT);
     nor->write_offset[nor->writes - 1] = offset;
     nor->write_size[nor->writes - 1] = size;
+    if (nor->fail_after_magic_bit && size == 4 &&
+        offset % BANK_BYTES == 0) {
+        for (size_t i = 0; i < size; ++i) {
+            uint8_t *destination = &nor->bytes[offset - STORE_OFFSET + i];
+            uint8_t bit;
+
+            assert(source[i] == 0);
+            if (!*destination) continue;
+            bit = *destination & (uint8_t)(0u - *destination);
+            *destination &= (uint8_t)~bit;
+            nor->fail_after_magic_bit = 0;
+            return 0;
+        }
+        assert(0);
+        return 0;
+    }
     fail = nor->fail_write_call == nor->writes;
     if (fail && count > nor->fail_write_bytes)
         count = nor->fail_write_bytes;
-    assert(count % 4 == 0);
+    assert(count <= size);
 
     for (size_t i = 0; i < count; ++i) {
         uint8_t *destination = &nor->bytes[offset - STORE_OFFSET + i];
@@ -144,6 +161,278 @@ static void expect_load(const struct flash *flash, enum store_slot slot,
     assert(banks_load(flash, slot, output, sizeof output, &length));
     assert(length == expected_size);
     assert(!memcmp(output, expected, expected_size));
+}
+
+static void expect_previous(const struct flash *flash, enum store_slot slot,
+                            const void *expected, size_t expected_size)
+{
+    uint8_t output[MAX_PAYLOAD];
+    size_t length = SIZE_MAX;
+
+    assert(expected_size <= sizeof output);
+    memset(output, 0xa5, sizeof output);
+    assert(banks_load_previous(flash, slot, output, sizeof output, &length));
+    assert(length == expected_size);
+    assert(!memcmp(output, expected, expected_size));
+}
+
+static void test_previous_requires_pair_and_checks_crc(void)
+{
+    struct nor nor;
+    struct flash flash;
+    const char first[] = "previous bank";
+    const char second[] = "newest bank";
+    uint8_t output[MAX_PAYLOAD];
+    uint8_t snapshot[BANK_AREA_BYTES];
+    size_t length = SIZE_MAX;
+    size_t writes, erases;
+
+    nor_init(&nor);
+    flash = make_flash(&nor);
+    assert(banks_save(&flash, STORE_CALC, first, sizeof first));
+    memcpy(snapshot, nor.bytes, sizeof snapshot);
+    writes = nor.writes;
+    erases = nor.erases;
+    memset(output, 0xa5, sizeof output);
+    assert(!banks_load_previous(&flash, STORE_CALC, output, sizeof output,
+                                &length));
+    assert(length == SIZE_MAX);
+    assert(output[0] == 0xa5);
+    assert(!banks_rollback(&flash, STORE_CALC));
+    assert(nor.writes == writes && nor.erases == erases);
+    assert(!memcmp(snapshot, nor.bytes, sizeof snapshot));
+    expect_load(&flash, STORE_CALC, first, sizeof first);
+
+    assert(banks_save(&flash, STORE_CALC, second, sizeof second));
+    expect_previous(&flash, STORE_CALC, first, sizeof first);
+    expect_load(&flash, STORE_CALC, second, sizeof second);
+
+    /* Damage the old payload: its CRC must reject the previous load. */
+    nor.bytes[20] ^= 0x40;
+    memset(output, 0x5a, sizeof output);
+    length = SIZE_MAX;
+    assert(!banks_load_previous(&flash, STORE_CALC, output, sizeof output,
+                                &length));
+    assert(length == SIZE_MAX);
+    assert(output[0] == 0x5a);
+    expect_load(&flash, STORE_CALC, second, sizeof second);
+}
+
+static void test_rollback_reuses_revoked_bank(void)
+{
+    struct nor nor;
+    struct flash flash;
+    const char first[] = "rollback previous";
+    const char second[] = "rollback newest";
+    const char third[] = "installed after rollback";
+    uint8_t snapshot[BANK_AREA_BYTES];
+    size_t writes, erases;
+
+    nor_init(&nor);
+    flash = make_flash(&nor);
+    assert(banks_save(&flash, STORE_CALC, first, sizeof first));
+    assert(banks_save(&flash, STORE_CALC, second, sizeof second));
+    memcpy(snapshot, nor.bytes, sizeof snapshot);
+    writes = nor.writes;
+    erases = nor.erases;
+
+    assert(banks_rollback(&flash, STORE_CALC));
+    assert(nor.writes == writes + 1 && nor.erases == erases);
+    assert(nor.write_offset[writes] == STORE_OFFSET + BANK_BYTES);
+    assert(nor.write_size[writes] == 4);
+    assert(!memcmp(snapshot, nor.bytes, BANK_BYTES));
+    assert(!memcmp(snapshot + BANK_BYTES + 4, nor.bytes + BANK_BYTES + 4,
+                   BANK_BYTES - 4));
+    for (size_t i = 0; i < 4; ++i)
+        assert(nor.bytes[BANK_BYTES + i] == 0);
+    expect_load(&flash, STORE_CALC, first, sizeof first);
+    assert(!banks_load_previous(&flash, STORE_CALC, (uint8_t[8]){0}, 8,
+                                &(size_t){0}));
+
+    assert(banks_save(&flash, STORE_CALC, third, sizeof third));
+    assert(nor.erases == erases + 1);
+    expect_load(&flash, STORE_CALC, third, sizeof third);
+    expect_previous(&flash, STORE_CALC, first, sizeof first);
+}
+
+static void test_rollback_interrupted_write_and_io(void)
+{
+    struct nor nor;
+    struct flash flash;
+    const char first[] = "interrupted previous";
+    const char second[] = "interrupted newest";
+    uint8_t snapshot[BANK_AREA_BYTES];
+    uint8_t output[MAX_PAYLOAD];
+    size_t length = SIZE_MAX;
+    size_t writes, erases;
+
+    nor_init(&nor);
+    flash = make_flash(&nor);
+    assert(banks_save(&flash, STORE_CALC, first, sizeof first));
+    assert(banks_save(&flash, STORE_CALC, second, sizeof second));
+    memcpy(snapshot, nor.bytes, sizeof snapshot);
+
+    /* Neither operation may mutate storage when inspection hits an IO error. */
+    for (size_t failed_read = 1; failed_read <= 2; ++failed_read) {
+        power_cycle(&nor);
+        nor.fail_read_call = failed_read;
+        memset(output, 0xa5, sizeof output);
+        assert(!banks_load_previous(&flash, STORE_CALC, output, sizeof output,
+                                    &length));
+        assert(length == SIZE_MAX && output[0] == 0xa5);
+
+        power_cycle(&nor);
+        nor.fail_read_call = failed_read;
+        writes = nor.writes;
+        erases = nor.erases;
+        assert(!banks_rollback(&flash, STORE_CALC));
+        assert(nor.writes == writes && nor.erases == erases);
+        assert(!memcmp(snapshot, nor.bytes, sizeof snapshot));
+    }
+    power_cycle(&nor);
+    expect_load(&flash, STORE_CALC, second, sizeof second);
+
+    /* A torn/failed program that changed nothing leaves rollback retryable. */
+    writes = nor.writes;
+    erases = nor.erases;
+    nor.fail_write_call = writes + 1;
+    nor.fail_write_bytes = 0;
+    assert(!banks_rollback(&flash, STORE_CALC));
+    assert(nor.writes == writes + 1 && nor.erases == erases);
+    assert(!memcmp(snapshot, nor.bytes, sizeof snapshot));
+    expect_load(&flash, STORE_CALC, second, sizeof second);
+
+    /* Reported failure after all four zero bits landed is still a rollback. */
+    nor.fail_write_call = nor.writes + 1;
+    nor.fail_write_bytes = 4;
+    assert(banks_rollback(&flash, STORE_CALC));
+    assert(nor.writes == writes + 2 && nor.erases == erases);
+    assert(!memcmp(snapshot, nor.bytes, BANK_BYTES));
+    expect_load(&flash, STORE_CALC, first, sizeof first);
+}
+
+static void test_rollback_partial_program_recovers(void)
+{
+    struct nor nor;
+    struct flash flash;
+    const char first[] = "partial previous";
+    const char second[] = "partial newest";
+    const char third[] = "installed over partial";
+    size_t writes, erases;
+
+    nor_init(&nor);
+    flash = make_flash(&nor);
+    assert(banks_save(&flash, STORE_CALC, first, sizeof first));
+    assert(banks_save(&flash, STORE_CALC, second, sizeof second));
+    writes = nor.writes;
+    erases = nor.erases;
+
+    /* Two zero bytes leave a nonzero, but already invalid, newest magic. */
+    nor.fail_write_call = writes + 1;
+    nor.fail_write_bytes = 2;
+    assert(banks_rollback(&flash, STORE_CALC));
+    assert(nor.writes == writes + 1 && nor.erases == erases);
+    assert(nor.bytes[BANK_BYTES] == 0 && nor.bytes[BANK_BYTES + 1] == 0);
+    assert(nor.bytes[BANK_BYTES + 2] != 0 && nor.bytes[BANK_BYTES + 3] != 0);
+    expect_load(&flash, STORE_CALC, first, sizeof first);
+    assert(!banks_load_previous(&flash, STORE_CALC, (uint8_t[8]){0}, 8,
+                                &(size_t){0}));
+
+    assert(banks_save(&flash, STORE_CALC, third, sizeof third));
+    assert(nor.erases == erases + 1);
+    expect_load(&flash, STORE_CALC, third, sizeof third);
+    expect_previous(&flash, STORE_CALC, first, sizeof first);
+}
+
+static void test_rollback_minimal_magic_clear(void)
+{
+    struct nor nor;
+    struct flash flash;
+    const char first[] = "minimal previous";
+    const char second[] = "minimal newest";
+    uint8_t previous[BANK_BYTES];
+    uint32_t original, current, cleared;
+    size_t writes, erases;
+
+    nor_init(&nor);
+    flash = make_flash(&nor);
+    assert(banks_save(&flash, STORE_CALC, first, sizeof first));
+    assert(banks_save(&flash, STORE_CALC, second, sizeof second));
+    memcpy(previous, nor.bytes, sizeof previous);
+    memcpy(&original, nor.bytes + BANK_BYTES, sizeof original);
+    writes = nor.writes;
+    erases = nor.erases;
+
+    /* One cleared original bit is enough for store_mount to reject a bank. */
+    nor.fail_after_magic_bit = 1;
+    assert(banks_rollback(&flash, STORE_CALC));
+    memcpy(&current, nor.bytes + BANK_BYTES, sizeof current);
+    cleared = original & ~current;
+    assert(current != 0 && current != original);
+    assert(cleared && !(cleared & (cleared - 1)));
+    assert(nor.writes == writes + 1 && nor.erases == erases);
+    assert(!memcmp(previous, nor.bytes, sizeof previous));
+    expect_load(&flash, STORE_CALC, first, sizeof first);
+}
+
+static void test_rollback_recovers_after_readback_error(void)
+{
+    struct nor nor;
+    struct flash flash;
+    const char first[] = "readback previous";
+    const char second[] = "readback newest";
+    uint8_t snapshot[BANK_AREA_BYTES];
+    size_t writes, erases;
+
+    nor_init(&nor);
+    flash = make_flash(&nor);
+    assert(banks_save(&flash, STORE_CALC, first, sizeof first));
+    assert(banks_save(&flash, STORE_CALC, second, sizeof second));
+    memcpy(snapshot, nor.bytes, sizeof snapshot);
+    writes = nor.writes;
+    erases = nor.erases;
+
+    /* Inspection reads both banks; the third read is the magic readback. */
+    nor.fail_read_call = 3;
+    assert(banks_rollback(&flash, STORE_CALC));
+    assert(nor.writes == writes + 1 && nor.erases == erases);
+    assert(!memcmp(snapshot, nor.bytes, BANK_BYTES));
+    assert(!memcmp(snapshot + BANK_BYTES + 4, nor.bytes + BANK_BYTES + 4,
+                   BANK_BYTES - 4));
+    expect_load(&flash, STORE_CALC, first, sizeof first);
+    assert(!banks_load_previous(&flash, STORE_CALC, (uint8_t[8]){0}, 8,
+                                &(size_t){0}));
+}
+
+static void test_rollback_preserves_other_slot(void)
+{
+    struct nor nor;
+    struct flash flash;
+    const char calc_old[] = "calc old";
+    const char calc_new[] = "calc new";
+    const char snake_old[] = "snake old";
+    const char snake_new[] = "snake new";
+    uint8_t snake_snapshot[2 * BANK_BYTES];
+    size_t writes, erases;
+
+    nor_init(&nor);
+    flash = make_flash(&nor);
+    assert(banks_save(&flash, STORE_CALC, calc_old, sizeof calc_old));
+    assert(banks_save(&flash, STORE_CALC, calc_new, sizeof calc_new));
+    assert(banks_save(&flash, STORE_SNAKE, snake_old, sizeof snake_old));
+    assert(banks_save(&flash, STORE_SNAKE, snake_new, sizeof snake_new));
+    memcpy(snake_snapshot, nor.bytes + 2 * BANK_BYTES,
+           sizeof snake_snapshot);
+    writes = nor.writes;
+    erases = nor.erases;
+
+    assert(banks_rollback(&flash, STORE_CALC));
+    assert(nor.writes == writes + 1 && nor.erases == erases);
+    assert(!memcmp(snake_snapshot, nor.bytes + 2 * BANK_BYTES,
+                   sizeof snake_snapshot));
+    expect_load(&flash, STORE_CALC, calc_old, sizeof calc_old);
+    expect_load(&flash, STORE_SNAKE, snake_new, sizeof snake_new);
+    expect_previous(&flash, STORE_SNAKE, snake_old, sizeof snake_old);
 }
 
 static void test_slots_updates_and_magic_order(void)
@@ -287,6 +576,13 @@ static void test_readback_failures(void)
 
 int main(void)
 {
+    test_previous_requires_pair_and_checks_crc();
+    test_rollback_reuses_revoked_bank();
+    test_rollback_interrupted_write_and_io();
+    test_rollback_partial_program_recovers();
+    test_rollback_minimal_magic_clear();
+    test_rollback_recovers_after_readback_error();
+    test_rollback_preserves_other_slot();
     test_slots_updates_and_magic_order();
     test_maximum_payload();
     test_partial_failures_and_recovery();

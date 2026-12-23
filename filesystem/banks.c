@@ -18,6 +18,7 @@ enum bank_state { BANK_IO, BANK_ERASED, BANK_DAMAGED, BANK_VALID };
 
 struct bank_info {
     enum bank_state state;
+    uint32_t magic;
     uint32_t generation;
     size_t length;
 };
@@ -52,13 +53,14 @@ static int erased(const unsigned char *data, size_t length)
 static struct bank_info inspect(const struct flash *flash, uint32_t offset,
                                 enum store_slot slot)
 {
-    struct bank_info info = { BANK_IO, 0, 0 };
+    struct bank_info info = { BANK_IO, 0, 0, 0 };
     struct store store;
     uint32_t slot_length, sequence;
     size_t payload_length, record_length, loaded;
     unsigned char *bytes = scratch.bytes;
 
     if (!flash_read(flash, offset, bytes, BANK_SIZE)) return info;
+    memcpy(&info.magic, bytes, sizeof info.magic);
     if (erased(bytes, BANK_SIZE)) {
         info.state = BANK_ERASED;
         return info;
@@ -83,6 +85,14 @@ static struct bank_info inspect(const struct flash *flash, uint32_t offset,
     info.length = loaded - GENERATION_SIZE;
     info.state = BANK_VALID;
     return info;
+}
+
+static int newest_bank(const struct bank_info info[2])
+{
+    if (info[0].state != BANK_VALID || info[1].state != BANK_VALID ||
+        info[0].generation == info[1].generation)
+        return -1;
+    return info[1].generation > info[0].generation ? 1 : 0;
 }
 
 static int select_bank(const struct bank_info info[2])
@@ -193,4 +203,73 @@ int banks_load(const struct flash *flash, enum store_slot slot,
                selected.length);
     *length = selected.length;
     return 1;
+}
+
+int banks_load_previous(const struct flash *flash, enum store_slot slot,
+                        void *out, size_t capacity, size_t *length)
+{
+    struct bank_info info[2], selected;
+    uint32_t base;
+    int newest, previous;
+
+    if (!parameters(flash, slot, &base) || !length || (!out && capacity))
+        return 0;
+    info[0] = inspect(flash, base, slot);
+    info[1] = inspect(flash, base + BANK_SIZE, slot);
+    if (info[0].state == BANK_IO || info[1].state == BANK_IO) return 0;
+    newest = newest_bank(info);
+    if (newest < 0)
+        return 0;
+    previous = 1 - newest;
+    if (info[previous].length > capacity ||
+        (!out && info[previous].length))
+        return 0;
+    selected = inspect(flash, base + (uint32_t)previous * BANK_SIZE, slot);
+    if (selected.state != BANK_VALID ||
+        selected.generation != info[previous].generation ||
+        selected.length != info[previous].length)
+        return 0;
+    if (selected.length)
+        memcpy(out, scratch.bytes + RECORD_LIMIT + GENERATION_SIZE,
+               selected.length);
+    *length = selected.length;
+    return 1;
+}
+
+int banks_rollback(const struct flash *flash, enum store_slot slot)
+{
+    static const uint32_t revoked = 0;
+    struct bank_info info[2];
+    uint32_t base, magic, original;
+    int newest;
+
+    if (!parameters(flash, slot, &base) || !flash->ops->write ||
+        flash->region.offset % 4)
+        return 0;
+    info[0] = inspect(flash, base, slot);
+    info[1] = inspect(flash, base + BANK_SIZE, slot);
+    if (info[0].state == BANK_IO || info[1].state == BANK_IO) return 0;
+    newest = newest_bank(info);
+    if (newest < 0) return 0;
+    original = info[newest].magic;
+
+    /* A reported write error is inconclusive on NOR: decide by readback. */
+    (void)flash_write(flash, base + (uint32_t)newest * BANK_SIZE,
+                      &revoked, sizeof revoked);
+    if (!flash_read(flash, base + (uint32_t)newest * BANK_SIZE,
+                    &magic, sizeof magic)) {
+        /*
+         * The invalidation may already be durable even when the readback
+         * failed. Re-inspect both banks so callers do not reject a rollback
+         * that removed the newest generation from persistent storage.
+         */
+        info[0] = inspect(flash, base, slot);
+        info[1] = inspect(flash, base + BANK_SIZE, slot);
+        if (info[0].state == BANK_IO || info[1].state == BANK_IO) return 0;
+        return (info[0].state == BANK_VALID) != (info[1].state == BANK_VALID) &&
+               (info[0].state == BANK_DAMAGED ||
+                info[1].state == BANK_DAMAGED);
+    }
+    /* store_mount rejects a changed magic once an original bit is missing. */
+    return magic != original && (magic & original) != original;
 }

@@ -9,6 +9,7 @@
 #include "arch/xtensa/watchdog.h"
 #ifdef RESPECT_STORAGE
 #include "hal/storage.h"
+#include "kernel/package_storage.h"
 #endif
 #include <string.h>
 
@@ -105,7 +106,11 @@ static void poll_buttons(void)
 static void package(const char *cmd, const char *args)
 {
     struct frame_result f;
+#ifdef RESPECT_STORAGE
+    int status = kernel_package_command(cmd, args, &f);
+#else
     int status = package_command(cmd, args, &f);
+#endif
     if (status == 3 || status == 4) {
         output(status == 3 ? "Calculator" : "Snake");
         output(" | RAM | no permissions\r\nInstall? /yes or /no");
@@ -299,9 +304,9 @@ static void second(void)
         metric("SPI CRC32: ", ~crc);
         output("\r\n");
     } else output("SPI CRC32: read error\r\n");
-    package_storage(board_storage());
-    output(package_restore(CALC_SLOT) ? "Storage calc: restored\r\n" : "Storage calc: unavailable\r\n");
-    output(package_restore(SNAKE_SLOT) ? "Storage snake: restored\r\n" : "Storage snake: unavailable\r\n");
+    kernel_package_storage_init();
+    output(kernel_package_restore(CALC_SLOT) ? "Storage calc: restored\r\n" : "Storage calc: unavailable\r\n");
+    output(kernel_package_restore(SNAKE_SLOT) ? "Storage snake: restored\r\n" : "Storage snake: unavailable\r\n");
 #endif
     for (;;) {
         ++counts[1];

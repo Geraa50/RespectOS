@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include "shell/terminal.h"
+#include "runtime/package.h"
 
 static char output[256];
 static void write_text(const char *text)
@@ -13,7 +14,25 @@ static void info(unsigned page) { write_text(page == 1 ? "info" : page == 2 ? "t
 static unsigned current = 15;
 static void shutdown(int reboot) { write_text(reboot ? "reset" : "stop"); }
 static void color(unsigned index) { current = index; }
-static struct terminal t = {.write = write_text, .info = info, .color = color};
+static char seen_package_command[16];
+static char package_arguments[16];
+static struct installed_app active[SLOT_COUNT] = {
+    [CALC_SLOT] = {.bytes = 1, .revision = 2},
+    [SNAKE_SLOT] = {.bytes = 1, .revision = 3},
+};
+const struct installed_app *package_info(enum slot slot) { return &active[slot]; }
+static void package(const char *command, const char *arguments)
+{
+    assert(strlen(command) < sizeof seen_package_command && strlen(arguments) < sizeof package_arguments);
+    strcpy(seen_package_command, command);
+    strcpy(package_arguments, arguments);
+    if (strcmp(command, "rollback") || strcmp(arguments, "calc")) {
+        if (!strcmp(command, "rollback") && !strcmp(arguments, "snake")) active[SNAKE_SLOT].revision = 0;
+        else if (!strcmp(command, "rollback")) { write_text("ERR package"); return; }
+    } else active[CALC_SLOT].revision = 1;
+    write_text("OK");
+}
+static struct terminal t = {.write = write_text, .info = info, .color = color, .package = package};
 
 static void check(const char *line, const char *want)
 {
@@ -65,6 +84,14 @@ int main(void)
     check("add 1-2", "ERR add");
     check("add 1 2 3", "ERR add");
     check("/addition 1 2", "ERR command");
+    seen_package_command[0] = package_arguments[0] = 0;
+    check("/rollback calc", "OK\r\nACTIVE calc 0.1.1");
+    assert(!strcmp(seen_package_command, "rollback") && !strcmp(package_arguments, "calc"));
+    check("/rollback snake", "OK\r\nACTIVE snake 0.1.0");
+    assert(!strcmp(seen_package_command, "rollback") && !strcmp(package_arguments, "snake"));
+    check("/rollback probe", "ERR package");
+    assert(!strcmp(seen_package_command, "rollback") && !strcmp(package_arguments, "probe"));
+    check("rollback calc", "Offline: server unavailable");
     for (int i = 0; i < 128; ++i) terminal_feed(&t, ' ');
     check("/info", "ERR input");
     check("add 0 0", "0");

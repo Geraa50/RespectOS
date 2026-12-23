@@ -1,4 +1,8 @@
 #include "terminal.h"
+#include "runtime/package.h"
+
+/* The shell also runs in host tests without the package runtime. */
+extern const struct installed_app *package_info(enum slot slot) __attribute__((weak));
 
 static int equal(const char *s, const char *word)
 {
@@ -57,6 +61,33 @@ invalid:
     t->write(p);
 }
 
+static void active_version(struct terminal *t, const char *args)
+{
+    enum slot slot;
+    const char *name;
+
+    if (equal(args, "calc")) slot = CALC_SLOT;
+    else if (equal(args, "snake")) slot = SNAKE_SLOT;
+    else return;
+    name = slot == CALC_SLOT ? "calc" : "snake";
+    if (!package_info) return;
+    const struct installed_app *app = package_info(slot);
+
+    t->write("\r\nACTIVE ");
+    t->write(name);
+    if (!app || !app->bytes) {
+        t->write(" -");
+        return;
+    }
+    t->write(" 0.1.");
+    char number[11];
+    char *p = number + sizeof number;
+    uint32_t revision = app->revision;
+    *--p = 0;
+    do { *--p = '0' + revision % 10; revision /= 10; } while (revision);
+    t->write(p);
+}
+
 static void execute(struct terminal *t)
 {
     char *cmd = spaces(t->line);
@@ -97,7 +128,10 @@ static void execute(struct terminal *t)
     else if (slash && equal(cmd, "mem") && !*spaces(args)) t->info(3);
     else if (slash && t->package && (equal(cmd, "offer") || equal(cmd, "game-offer") || equal(cmd, "yes") ||
              equal(cmd, "no") || equal(cmd, "begin") || equal(cmd, "chunk") ||
-             equal(cmd, "install") || equal(cmd, "run"))) t->package(cmd, args);
+             equal(cmd, "install") || equal(cmd, "rollback") || equal(cmd, "run"))) {
+        t->package(cmd, args);
+        if (equal(cmd, "rollback")) active_version(t, args);
+    }
     else if (slash) t->write("ERR command");
     else if (*cmd) t->write("Offline: server unavailable");
 }

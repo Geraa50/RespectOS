@@ -17,7 +17,7 @@ test-storage-vm: $(CALC) $(SNAKE) | build/hash build
 		-Dvm_event=vm_event_real -Dvm_play=vm_play_real -Dvm_step=vm_step_real -Dvm_close=vm_close_real \
 		-c runtime/vm.c -o build/storage-vm-real.o
 	$(CC) $(WARN) -std=c11 -O2 -I. -Ibuild/hash $(M3_FLAGS) -DRESPECT_STORAGE \
-		$(M3_OBJ) build/storage-vm-real.o runtime/package.c build/storage-vm-profiles.o \
+		$(M3_OBJ) build/storage-vm-real.o runtime/package.c kernel/package_storage.c build/storage-vm-profiles.o \
 		build/hash/sha256.c filesystem/flash.c filesystem/store.c filesystem/banks.c \
 		tests/storage_vm.c -Wl,--gc-sections -o build/test-storage-vm
 	build/test-storage-vm install "$(CALC)" "$(SNAKE)" build/storage-vm-banks.bin

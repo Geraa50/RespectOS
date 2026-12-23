@@ -71,11 +71,16 @@ static int run(const uint8_t *code, unsigned n, unsigned value, struct frame_res
     return !error && !remaining;
 }
 
-static int install(struct frame_result *result, enum slot expected, int persist)
+struct candidate {
+    enum slot slot;
+    const uint8_t *code;
+    unsigned bytes, revision;
+    uint8_t digest[32];
+};
+
+static int prepare(struct frame_result *result, enum slot expected,
+                   struct candidate *candidate)
 {
-#ifndef RESPECT_STORAGE
-    (void)persist;
-#endif
     unsigned size = received ? received - 1 : 0;
     received = 0;
     if (size < 52 || memcmp(staging, "HYPE\1\0\0\0", 8) || word(staging + 16)) return 0;
@@ -109,18 +114,38 @@ static int install(struct frame_result *result, enum slot expected, int persist)
     } else {
         if (!run(code, n, 0, result)) return 0;
     }
-#ifdef RESPECT_STORAGE
-    if (persist && package_flash && (slot == CALC_SLOT || slot == SNAKE_SLOT) &&
-        !banks_save(package_flash, slot == CALC_SLOT ? STORE_CALC : STORE_SNAKE,
-                    staging, size)) return 0;
+    candidate->slot = slot;
+    candidate->code = code;
+    candidate->bytes = n;
+    candidate->revision = calc ? raw[m - 4] - '0' : 0;
+    memcpy(candidate->digest, digest, sizeof candidate->digest);
+    return 1;
+}
+
+static void publish(const struct candidate *candidate)
+{
+    if (candidate->slot == SNAKE_SLOT) memcpy(game, candidate->code, candidate->bytes);
+    else if (candidate->slot == CALC_SLOT) memcpy(calculator, candidate->code, candidate->bytes);
+    else memcpy(installed, candidate->code, candidate->bytes);
+    struct installed_app *app = &apps[candidate->slot];
+    app->bytes = candidate->bytes;
+    app->revision = candidate->revision;
+    memcpy(app->digest, candidate->digest, sizeof app->digest);
+}
+
+static int install(struct frame_result *result, enum slot expected, int persist)
+{
+#ifndef RESPECT_STORAGE
+    (void)persist;
 #endif
-    if (snake) memcpy(game, code, n);
-    else if (calc) memcpy(calculator, code, n);
-    else memcpy(installed, code, n);
-    struct installed_app *app = &apps[snake ? SNAKE_SLOT : calc ? CALC_SLOT : PROBE_SLOT];
-    app->bytes = n;
-    app->revision = calc ? raw[m - 4] - '0' : 0;
-    memcpy(app->digest, digest, sizeof app->digest);
+    struct candidate candidate;
+    if (!prepare(result, expected, &candidate)) return 0;
+#ifdef RESPECT_STORAGE
+    if (persist && package_flash && (candidate.slot == CALC_SLOT || candidate.slot == SNAKE_SLOT) &&
+        !banks_save(package_flash, candidate.slot == CALC_SLOT ? STORE_CALC : STORE_SNAKE,
+                    staging, word(staging + 8) + word(staging + 12) + 52)) return 0;
+#endif
+    publish(&candidate);
     return 1;
 }
 
@@ -144,6 +169,25 @@ int package_restore(enum slot slot)
     received = (unsigned)length + 1;
     offer = IDLE;
     return install(&result, slot, 0);
+}
+
+static int rollback(enum slot slot, struct frame_result *result)
+{
+    enum store_slot stored;
+    struct candidate candidate;
+    size_t length;
+
+    if (!package_flash || !package_flash->ops || !package_flash->ops->read ||
+        !package_flash->ops->write || offer != IDLE || received ||
+        (slot != CALC_SLOT && slot != SNAKE_SLOT)) return 0;
+    stored = slot == CALC_SLOT ? STORE_CALC : STORE_SNAKE;
+    if (!banks_load_previous(package_flash, stored, staging, sizeof staging, &length) ||
+        length > sizeof staging) return 0;
+    received = (unsigned)length + 1;
+    if (!prepare(result, slot, &candidate)) return 0;
+    if (!banks_rollback(package_flash, stored)) return 0;
+    publish(&candidate);
+    return 1;
 }
 #endif
 
@@ -174,6 +218,13 @@ int calculate(unsigned op, unsigned operands, int32_t *answer)
 
 int package_command(const char *cmd, const char *args, struct frame_result *result)
 {
+    if (!strcmp(cmd, "rollback")) {
+#ifdef RESPECT_STORAGE
+        if (!strcmp(args, "calc")) return rollback(CALC_SLOT, result);
+        if (!strcmp(args, "snake")) return rollback(SNAKE_SLOT, result);
+#endif
+        return 0;
+    }
     if (!strcmp(cmd, "offer")) return propose(args, 0);
     if (!strcmp(cmd, "game-offer")) return propose(args, 1);
     if (!strcmp(cmd, "no") && !*args) {

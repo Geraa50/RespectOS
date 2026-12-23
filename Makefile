@@ -3,7 +3,7 @@ ESPTOOL ?= uv run --no-project --with esptool==4.9.0 esptool.py --chip esp32s3
 WARN = -Wall -Wextra -Werror
 LINK = $(CROSS)gcc $(WARN) -Os -I. -mabi=call0 -ffreestanding -nostdlib -fno-builtin -Wl,-Map,$@.map -T $<
 
-.PHONY: all test-image ram ram-t02 test-t02 test-heap test-store test-storage check-layout
+.PHONY: all test-image ram ram-t02 test-t02 test-heap test-store test-storage test-xtensa-storage check-layout
 all: build/respect.bin
 
 build:
@@ -21,9 +21,15 @@ test-store: | build
 	$(CC) $(WARN) -std=c11 -I. filesystem/flash.c filesystem/store.c filesystem/banks.c tests/banks.c -o build/test-banks
 	build/test-banks
 
-test-storage: test-store | hash build
-	$(CC) $(WARN) -std=c11 -I. -Ibuild/hash -DRESPECT_STORAGE -Wl,-z,noexecstack tests/package_storage.c runtime/package.c runtime/profile.S build/hash/sha256.c filesystem/flash.c filesystem/store.c filesystem/banks.c -o build/test-storage
+test-storage: test-store test-xtensa-storage | hash build
+	$(CC) $(WARN) -std=c11 -I. -Ibuild/hash -DRESPECT_STORAGE -Wl,-z,noexecstack tests/package_storage.c kernel/package_storage.c runtime/package.c runtime/profile.S build/hash/sha256.c filesystem/flash.c filesystem/store.c filesystem/banks.c -o build/test-storage
 	build/test-storage
+
+test-xtensa-storage: | build
+	$(CC) $(WARN) -std=c11 -I. tests/xtensa_storage.c -o build/test-xtensa-storage
+	build/test-xtensa-storage
+	$(CC) $(WARN) -std=c11 -I. -DRESPECT_STORAGE_WRITE tests/xtensa_storage.c -o build/test-xtensa-storage-write
+	build/test-xtensa-storage-write
 
 check-layout: build/respect.bin
 	test "$$(stat -c %s build/respect.bin)" -le 1048576
@@ -40,11 +46,19 @@ test-t01-host: build/respect-flash.bin test-image
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h graphics/grid.c graphics/grid.h hal/display.h
 ifneq ($(strip $(STORAGE_OFFSET)),)
 STORAGE_FLAGS = -DRESPECT_STORAGE -DRESPECT_STORAGE_OFFSET=$(STORAGE_OFFSET)
-STORAGE_SRC = filesystem/store.c filesystem/banks.c filesystem/flash.c arch/xtensa/storage.c
-KERNEL += hal/storage.h $(STORAGE_SRC)
+STORAGE_SRC = filesystem/store.c filesystem/banks.c filesystem/flash.c arch/xtensa/storage.c kernel/package_storage.c
+KERNEL += hal/storage.h kernel/package_storage.h $(STORAGE_SRC)
+endif
+ifeq ($(STORAGE_WRITE),1)
+# Strict contract: write-enabled builds accept only the canonical hexadecimal offset.
+# In particular, an empty offset, another address, or decimal 3436544 is rejected.
+ifneq ($(STORAGE_OFFSET),0x538000)
+$(error STORAGE_WRITE=1 requires exactly STORAGE_OFFSET=0x538000; other formats and offsets are rejected)
+endif
+STORAGE_FLAGS += -DRESPECT_STORAGE_WRITE
 endif
 build/storage-config: FORCE | build
-	@printf '%s\n' '$(STORAGE_OFFSET)' > $@.tmp
+	@printf '%s\n' '$(STORAGE_FLAGS)' > $@.tmp
 	@cmp -s $@.tmp $@ || mv $@.tmp $@
 	@rm -f $@.tmp
 FORCE:
