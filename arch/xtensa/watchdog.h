@@ -20,8 +20,12 @@
 #define RTC_WDT_BASE 0x60008000u
 #define RTC_WDT_CONFIG0_OFFSET 0x98u
 #define RTC_WDT_WPROTECT_OFFSET 0xB0u
+#define RTC_WDT_SWD_CONFIG_OFFSET 0xB4u
+#define RTC_WDT_SWD_WPROTECT_OFFSET 0xB8u
 #define RTC_WDT_CONFIG0_FLASHBOOT_BIT (1u << 12)
+#define RTC_WDT_SWD_AUTO_FEED_BIT (1u << 31)
 #define RTC_WDT_WPROTECT_KEY 0x50D83AA1u
+#define RTC_WDT_SWD_WPROTECT_KEY 0x8F1D312Au
 
 #define TG0_WDT_REG32(offset) \
     (*(volatile uint32_t *)(TG0_WDT_BASE + (offset)))
@@ -81,6 +85,13 @@ static inline void tg0_takeover(void)
     cfg0 &= ~RTC_WDT_CONFIG0_FLASHBOOT_BIT;
     RTC_WDT_REG32(RTC_WDT_CONFIG0_OFFSET) = cfg0;
     RTC_WDT_REG32(RTC_WDT_WPROTECT_OFFSET) = 0u;
+
+    /* Enable Super WDT auto-feed (reset code 0x12), preserving other bits. */
+    RTC_WDT_REG32(RTC_WDT_SWD_WPROTECT_OFFSET) = RTC_WDT_SWD_WPROTECT_KEY;
+    cfg0 = RTC_WDT_REG32(RTC_WDT_SWD_CONFIG_OFFSET);
+    cfg0 |= RTC_WDT_SWD_AUTO_FEED_BIT;
+    RTC_WDT_REG32(RTC_WDT_SWD_CONFIG_OFFSET) = cfg0;
+    RTC_WDT_REG32(RTC_WDT_SWD_WPROTECT_OFFSET) = 0u;
 
     __asm__ volatile("memw" ::: "memory");
 }
