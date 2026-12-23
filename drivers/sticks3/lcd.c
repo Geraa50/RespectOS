@@ -1,10 +1,13 @@
 #include "hal/display.h"
+#include "hal/context.h"
 #include "arch/xtensa/watchdog.h"
 
 #define REG(addr) (*(volatile uint32_t *)(addr))
 #define GPIO(off) REG(0x60004000u + (off))
 #define BIT(pin) (1u << ((pin) & 31))
 enum { RESET = 21, BL = 38, MOSI = 39, CLK = 40, CS = 41, DC = 45, SDA = 47, SCL = 48 };
+
+static uint32_t cycles_per_us = 240u;
 
 static inline uint32_t cycles(void)
 {
@@ -19,7 +22,7 @@ static void delay_us(unsigned us)
         unsigned chunk = us > 10000u ? 10000u : us;
         tg0_feed();
         uint32_t start = cycles();
-        while (cycles() - start < chunk * 240u) {}
+        while (cycles() - start < chunk * cycles_per_us) {}
         us -= chunk;
     }
 }
@@ -43,7 +46,7 @@ static int clock_bit(int bit)
     line(SCL, 1);
     uint32_t start = cycles();
     while (!(GPIO(0x40) & BIT(SCL))) {
-        if (cycles() - start > 240000u) return -1;
+        if (cycles() - start > 1000u * cycles_per_us) return -1;
     }
     int value = !!(GPIO(0x40) & BIT(SDA));
     line(SCL, 0);
@@ -119,6 +122,8 @@ static void command(uint8_t op)
 
 int display_init(void)
 {
+    uint32_t hz = cpu_hz();
+    cycles_per_us = hz ? hz / 1000000u + (hz % 1000000u != 0) : 240u;
     GPIO(0x34) = BIT(SCL) | BIT(SDA);
     GPIO(0x18) = BIT(SCL) | BIT(SDA);
     configure(SCL, 1);

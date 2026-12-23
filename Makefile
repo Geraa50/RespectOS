@@ -51,7 +51,7 @@ FORCE:
 .PHONY: FORCE
 build/kernel.elf: build/storage-config
 build/kernel.elf: sdk/examples/calc.json sdk/examples/snake.json
-build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
+build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/clock.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
 	$(LINK) -DKERNEL -DMAIN=kernel_main $(STORAGE_FLAGS) -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
@@ -59,7 +59,7 @@ build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 	python3 tools/pack_kernel.py build/kernel.bin $@ $$($(CROSS)objdump -h $< | awk '$$2==".text" {print $$4}') $$($(CROSS)nm $< | awk '$$3=="_start" {print $$1}')
 
 DISPLAY = drivers/sticks3/lcd.c graphics/splash.c graphics/splash.h hal/display.h
-build/boot.elf: arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk drivers/sticks3/buttons.c $(DISPLAY)
+build/boot.elf: arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c arch/xtensa/clock.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk drivers/sticks3/buttons.c $(DISPLAY)
 	$(LINK) -DMAIN=boot_main $(filter %.c %.S,$^) -o $@
 build/kernel.elf: arch/xtensa/watchdog.h
 build/boot.elf: arch/xtensa/watchdog.h
