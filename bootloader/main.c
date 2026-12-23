@@ -1,6 +1,7 @@
 #include "image.h"
 #include "hal/early.h"
 #include "graphics/splash.h"
+#include "arch/xtensa/watchdog.h"
 
 extern const uint8_t image_start[], image_end[];
 
@@ -50,6 +51,7 @@ static int splash(void)
 void boot_main(void)
 {
     struct image img;
+    tg0_feed();
     early_puts("RespectOS: stage2 v1\r\n");
     size_t length = (uintptr_t)image_end - (uintptr_t)image_start;
     if (!decode_image(image_start, length, 0x403b0000, 0x403cc000, &img)) {

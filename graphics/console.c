@@ -110,9 +110,15 @@ static void paint_menu(void)
 {
     static const uint8_t options[LINES][COLS+1] = {
         [1] = "  SYSTEM MENU",
+#ifdef RESPECT_STORAGE
+        [3] = "  A          calc 6+7 and 7^2",
+        [5] = "  B          Snake",
+        [6] = "  In game: A/B turns, hold A exit",
+#else
         [3] = "  B          Switch EN / RU",
         [5] = "  A          Back to terminal",
         [6] = "  Esc        Back to terminal",
+#endif
         [8] = "  USB: Ctrl+G menu, Ctrl+K layout"
     };
     static const uint8_t footer[COLS+1] = "  Hold A to return to terminal";

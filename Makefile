@@ -61,6 +61,8 @@ build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 DISPLAY = drivers/sticks3/lcd.c graphics/splash.c graphics/splash.h hal/display.h
 build/boot.elf: arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk drivers/sticks3/buttons.c $(DISPLAY)
 	$(LINK) -DMAIN=boot_main $(filter %.c %.S,$^) -o $@
+build/kernel.elf: arch/xtensa/watchdog.h
+build/boot.elf: arch/xtensa/watchdog.h
 
 build/respect.bin: build/boot.elf
 	$(ESPTOOL) elf2image --flash_size 8MB --flash_mode dio --flash_freq 40m -o $@ $<

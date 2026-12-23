@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include "frame.h"
+#include "watchdog.h"
 #include "hal/context.h"
 
 const char *cpu_platform(void) { return "StickS3 / ESP32-S3"; }
@@ -30,8 +31,16 @@ _Noreturn void cpu_shutdown(int reboot)
         volatile uint32_t *options0 = (volatile uint32_t *)0x60008000;
         *options0 |= 1u << 31; /* RTC_CNTL_SW_SYS_RST */
         __asm__ volatile("memw" ::: "memory");
+        for (;;) __asm__ volatile("waiti 15");
     }
-    for (;;) __asm__ volatile("waiti 15");
+    uint32_t last = cpu_cycles();
+    for (;;) {
+        uint32_t now = cpu_cycles();
+        if ((uint32_t)(now - last) >= 100000u) {
+            last = now;
+            tg0_feed();
+        }
+    }
 }
 
 void *cpu_context(void *stack, size_t size, void (*entry)(void))

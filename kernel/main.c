@@ -5,6 +5,7 @@
 #include "graphics/console.h"
 #include "heap.h"
 #include "runtime/package.h"
+#include "arch/xtensa/watchdog.h"
 #ifdef RESPECT_STORAGE
 #include "hal/storage.h"
 #endif
@@ -26,7 +27,14 @@ extern int heap_probe(const struct early_console *early, struct heap *pool);
 
 static void first(void)
 {
-    for (;;) ++counts[0];
+    uint32_t fed_switch = switches;
+    for (;;) {
+        ++counts[0];
+        if (switches != fed_switch) {
+            fed_switch = switches;
+            tg0_feed();
+        }
+    }
 }
 
 static void output(const char *text)
@@ -291,6 +299,24 @@ static void second(void)
     term.game = game_line;
     vm_init();
 #ifdef RESPECT_STORAGE
+    uint8_t bytes[64];
+    uint32_t crc = 0xffffffffu;
+    int crc_ok = 1;
+    for (uint32_t off = 0; off < 32768; off += sizeof bytes) {
+        if (!flash_read(board_storage(), off, bytes, sizeof bytes)) {
+            crc_ok = 0;
+            break;
+        }
+        for (unsigned i = 0; i < sizeof bytes; ++i) {
+            crc ^= bytes[i];
+            for (unsigned bit = 0; bit < 8; ++bit)
+                crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+        }
+    }
+    if (crc_ok) {
+        metric("SPI CRC32: ", ~crc);
+        output("\r\n");
+    } else output("SPI CRC32: read error\r\n");
     package_storage(board_storage());
     output(package_restore(CALC_SLOT) ? "Storage calc: restored\r\n" : "Storage calc: unavailable\r\n");
     output(package_restore(SNAKE_SLOT) ? "Storage snake: restored\r\n" : "Storage snake: unavailable\r\n");
@@ -375,6 +401,7 @@ void *kernel_tick(void *frame)
 
 void kernel_main(const struct early_console *early)
 {
+    tg0_feed();
     hz = cpu_hz();
     previous = cpu_cycles();
     console = early;

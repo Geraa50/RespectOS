@@ -1,4 +1,5 @@
 #include "hal/display.h"
+#include "arch/xtensa/watchdog.h"
 
 #define REG(addr) (*(volatile uint32_t *)(addr))
 #define GPIO(off) REG(0x60004000u + (off))
@@ -14,8 +15,13 @@ static inline uint32_t cycles(void)
 
 static void delay_us(unsigned us)
 {
-    uint32_t start = cycles();
-    while (cycles() - start < us * 240u) {}
+    while (us) {
+        unsigned chunk = us > 10000u ? 10000u : us;
+        tg0_feed();
+        uint32_t start = cycles();
+        while (cycles() - start < chunk * 240u) {}
+        us -= chunk;
+    }
 }
 
 static void configure(unsigned pin, int input)
@@ -164,9 +170,11 @@ void display_rows(unsigned y, unsigned count, const uint8_t rows[][SCREEN_W / 8]
     command(0x2a); word(40); word(40 + SCREEN_W - 1);
     command(0x2b); word(53 + y); word(53 + y + count - 1);
     command(0x2c);
-    for (unsigned row = 0; row < count; ++row)
+    for (unsigned row = 0; row < count; ++row) {
+        tg0_feed();
         for (unsigned x = 0; x < SCREEN_W; ++x)
             word(rows[row][x / 8] & BIT(x % 8) ? colors.text : colors.background);
+    }
     GPIO(0x14) = BIT(CS);
 }
 

@@ -97,7 +97,7 @@ static int spi1_read(void *context, uint32_t offset, void *out, size_t size)
                      (7u << 28) | 0x03u;
         *reg_user1 = (*reg_user1 & ~SPI_USR_ADDR_BITLEN) | (23u << 26);
         *reg_miso_dlen = (uint32_t)(count * 8u - 1u) & SPI_USR_MISO_DBITLEN;
-        *reg_user = (*reg_user & ~SPI_USER_PHASES) | SPI_USER_PHASES;
+        *reg_user = SPI_USER_PHASES;
         *reg_cmd = SPI_USR;
         while ((*reg_cmd & SPI_USR) || (*reg_fsm & 7u)) {
             if (!--timeout)
