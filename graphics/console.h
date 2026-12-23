@@ -1,6 +1,8 @@
 #pragma once
 #include "hal/display.h"
 
+enum { SCREEN_TITLE_H = 15 };
+
 void screen_color(unsigned index);
 void screen_start(row_writer send);
 void screen_mode(unsigned menu, unsigned russian);

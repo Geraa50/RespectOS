@@ -103,7 +103,7 @@ static void paint_title(void)
         "RespectOS               EN   USB | RAM",
         "RespectOS               RU   USB | RAM"
     };
-    paint(0, titles[layout_ru], 15, 1);
+    paint(0, titles[layout_ru], SCREEN_TITLE_H, 1);
 }
 
 static void paint_menu(void)
@@ -123,8 +123,8 @@ static void paint_menu(void)
     };
     static const uint8_t footer[COLS+1] = "  Hold A to return to terminal";
     for (unsigned i = 0; i < LINES; ++i)
-        paint(15 + i * HEIGHT, options[i], HEIGHT, 0);
-    paint(115, footer, 20, 1);
+        paint(SCREEN_TITLE_H + i * HEIGHT, options[i], HEIGHT, 0);
+    paint(SCREEN_TITLE_H + LINES * HEIGHT, footer, 20, 1);
 }
 
 void screen_color(unsigned index)
@@ -195,7 +195,7 @@ void screen_flush(const char *input, unsigned length)
 {
     if (in_menu) return;
     for (unsigned i = 0; i < LINES; ++i)
-        if (dirty & (1u << i)) paint(15 + i * HEIGHT, history[i], HEIGHT, 0);
+        if (dirty & (1u << i)) paint(SCREEN_TITLE_H + i * HEIGHT, history[i], HEIGHT, 0);
     dirty = 0;
     uint8_t prompt[COLS];
     prompt[0] = '>';
@@ -209,5 +209,5 @@ void screen_flush(const char *input, unsigned length)
     while (p < end && pos < COLS - 1) prompt[pos++] = glyph(&p, end);
     prompt[pos++] = '_';
     while (pos < COLS) prompt[pos++] = 0;
-    paint(115, prompt, 20, 1);
+    paint(SCREEN_TITLE_H + LINES * HEIGHT, prompt, 20, 1);
 }

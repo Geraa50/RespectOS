@@ -37,7 +37,7 @@ test-t01-host: build/respect-flash.bin test-image
 	$(CC) $(WARN) -std=c11 -I. tests/boot_layout.c -o build/boot-layout
 	python3 -m tests.flash_image $(CROSS)nm
 
-KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h hal/display.h
+KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h graphics/grid.c graphics/grid.h hal/display.h
 ifneq ($(strip $(STORAGE_OFFSET)),)
 STORAGE_FLAGS = -DRESPECT_STORAGE -DRESPECT_STORAGE_OFFSET=$(STORAGE_OFFSET)
 STORAGE_SRC = filesystem/store.c filesystem/banks.c filesystem/flash.c arch/xtensa/storage.c
@@ -93,6 +93,8 @@ test-lcd: | build
 	build/test-lcd
 	$(CC) $(WARN) -std=c11 -I. graphics/console.c tests/console.c -o build/test-console
 	build/test-console
+	$(CC) $(WARN) -std=c11 -I. graphics/grid.c tests/grid.c -o build/test-grid
+	build/test-grid
 
 test-t02: build/respect.bin
 	$(CC) $(WARN) -std=c11 -I. $(filter %.c,$(KERNEL)) tests/switch.c -o build/test-switch

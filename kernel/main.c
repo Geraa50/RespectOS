@@ -3,6 +3,7 @@
 #include "shell/terminal.h"
 #include "shell/input.h"
 #include "graphics/console.h"
+#include "graphics/grid.h"
 #include "heap.h"
 #include "runtime/package.h"
 #include "arch/xtensa/watchdog.h"
@@ -170,26 +171,7 @@ static uint32_t last_move;
 
 static void render_grid(int first_frame)
 {
-    static uint8_t previous_grid[GRID_H][GRID_W];
-    static const uint8_t sprites[][8] = {
-        {0}, {0,60,126,126,126,126,60,0}, {60,126,219,219,255,255,126,60},
-        {16,8,54,127,127,127,54,0}, {129,66,36,24,24,36,66,129},
-        {0,0,126,126,126,126,0,0}, {0,0,0,24,24,0,0,0}
-    };
-    if (!lcd) return;
-    uint8_t rows[8][GRID_W] = {0};
-    struct ink ink = {0xffff, 0};
-    if (first_frame) console->rows(128, 7, rows, ink);
-    for (unsigned y = 0; y < GRID_H; ++y) {
-        if (!first_frame && !memcmp(previous_grid[y], grid.cells[y], GRID_W)) continue;
-        for (unsigned x = 0; x < GRID_W; ++x) {
-            unsigned cell = grid.cells[y][x];
-            if (cell >= sizeof sprites / sizeof sprites[0]) cell = 0;
-            for (unsigned j = 0; j < 8; ++j) rows[j][x] = sprites[cell][j];
-        }
-        console->rows(8 * y, 8, rows, ink);
-        memcpy(previous_grid[y], grid.cells[y], GRID_W);
-    }
+    if (lcd) grid_render(console->rows, &grid, first_frame);
 }
 
 static void leave_game(void)
