@@ -2,6 +2,14 @@
 #include "hal/early.h"
 
 static volatile uint32_t *const ep = (volatile uint32_t *)0x60038000;
+static int first_stall_pending = 1;
+
+static inline uint32_t cycles(void)
+{
+    uint32_t n;
+    __asm__ volatile("rsr.ccount %0" : "=a"(n));
+    return n;
+}
 
 int early_getc(void)
 {
@@ -11,8 +19,15 @@ int early_getc(void)
 void early_puts(const char *text)
 {
     while (*text) {
-        unsigned timeout = 1000000;
-        while (!(ep[1] & 2)) if (!--timeout) return;
+        uint32_t start = cycles();
+        uint32_t timeout = 400000u;
+        while (!(ep[1] & 2)) {
+            if (first_stall_pending) {
+                first_stall_pending = 0;
+                timeout = 8000000u;
+            }
+            if ((uint32_t)(cycles() - start) >= timeout) return;
+        }
         for (unsigned n = 0; n < 63 && *text; ++n) ep[0] = (uint8_t)*text++;
         ep[1] = 1;
     }

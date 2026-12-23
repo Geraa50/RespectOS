@@ -1,4 +1,5 @@
 #include "image.h"
+#include "hal/context.h"
 #include "hal/early.h"
 #include "graphics/splash.h"
 #include "arch/xtensa/watchdog.h"
@@ -35,13 +36,27 @@ static void memory(uint32_t cycles, uint32_t peak, uint32_t remaining, uint32_t 
     early_puts(line);
 }
 
+static char boot_line[] = "PRO 00000000 TG0 00000000 RTC 00000000 HZ 00000000\r\n";
+static char lcd_line[] = "PRO 00000000 TG0 00000000 RTC 00000000 HZ 00000000\r\n";
+
+static void diagnostic(char *line)
+{
+    hex(line + 4, *(volatile uint32_t *)0x60008038 & 63u);
+    hex(line + 17, *(volatile uint32_t *)0x6001f048);
+    hex(line + 30, *(volatile uint32_t *)0x60008098);
+    hex(line + 42, cpu_hz());
+}
+
 static int splash(void)
 {
     struct mono_frame frame;
+    early_puts(boot_line);
     if (!display_init()) {
         early_puts("LCD: M5PM1 error\r\n");
         return 0;
     }
+    diagnostic(lcd_line);
+    early_puts(lcd_line);
     splash_render(&frame);
     display_present(&frame);
     early_puts("LCD: 240x135 sent\r\n");
@@ -62,6 +77,8 @@ void boot_main(void)
     const uint32_t *words = (const uint32_t *)(image_start + HEADER_SIZE);
     for (unsigned i = 0; i < img.size / 4; ++i) iram[i] = words[i];
     __asm__ volatile("memw; isync" ::: "memory");
+    diagnostic(boot_line);
+    tg0_takeover();
     static char line[] = "00000000-00000000 entry=00000000\r\n";
     hex(line, img.load);
     hex(line + 9, img.load + img.size);
