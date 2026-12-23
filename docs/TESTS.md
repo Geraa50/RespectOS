@@ -244,6 +244,19 @@ Linux, `PYTHONPATH=tools python3 -m tests.watch`: при порогах 0,4/0,5/
 
 Второе обновление: `--complex` теперь 90 с до первого события и 90 с простоя, без общего предела. `--background` возвращает PID диспетчера и закрытый журнал `build/agents-*.log`. `--selected` берёт прошедшие пробы из последнего `--catalog` не старше 30 минут. Запускать одну группу CLI за раз. При сбое CLI для отдельных коротких правок `python3 tools/kaminet.py --background --draft путь начало конец 'задача'` передаёт модели только выбранные строки отслеживаемого файла и сохраняет предложение в `build/draft-*.diff` без применения. Перед отправкой проверить отсутствие секретов. Три фоновых задания проверены параллельно с испытаниями на ПК. По API в каталоге из 44 записей MiMo и GPT-6.1 Sol прошли два шага (72 и 29 выходных токенов), но CLI нестабилен. `PYTHONPATH=tools python3 -m tests.watch` прошёл.
 
+## T09 · Подача TG0 · 23.12.2026
+
+`5dbae1d`. Сверены адреса, ключ и последовательность записи с ESP-IDF v5.3 (esp32s3: reg_base.h, timer_group_reg.h, mwdt_ll.h). Подача не меняет режим или длительность WDT. В `halt` задачи остановлены, но процессор занят опросом CCOUNT. Проверка `/halt` зависла на стороне ПК, результат не засчитан.
+
+- ПК: `make -s all test-storage test-shell test-vm`, `make -s -f tests/storage_vm.mk test-storage-vm`, `python3 tools/t09_sectors.py`, `make -s STORAGE_OFFSET=0x538000 all test-t01-host` успешно. Карты: stage2 `0x4037812c`, ядро `0x403b0018`, конец `0x403c551c`.
+- Исходный StickS3, `sg dialout -c 'UV_OFFLINE=1 make -s STORAGE_OFFSET=0x538000 ram-shell PORT=/dev/ttyACM0'`: LCD, SPI CRC32 1666147526, оба restored, 40 МГц. `/apps`, `/calc 6 + 7` → 13, `/calc 7 ^ 2` → 49, `tests.snake.play(port,12)` → (12,7), (15,7), (15,4), (12,7), `/vmem` Live: 0, uptime 41 с. Без установки.
+- Перед записью сверены UiFlow2, ROM, MAC, XMC 8 МиБ, flags 0. Новый полный снимок `~/RespectOS-backups/StickS3-before-TG0-20261223-134905.bin`, SHA-256 `bcbf73d9ac972c53e253d00f7e11d7de568e36170162927da59ee98df22724c7`, `verify_flash` OK. Сверены старый образ, FF до 0x17000 и банки. Заменён только загрузочный образ (91088 байт, `bc8affba7c6ea497d5e0ab02bc9cfc0fe75c86806759bbb83e0889b9fb49e0b3`, стирание `[0,0x17000)`). Образ и нетронутые банки 0x538000 прошли verify_flash. После записи flags 0, Secure Boot и Flash Encryption Disabled.
+- Старт после `--after watchdog_reset` без RAM-загрузки: новое ядро до HEAP, затем USB исчезает. При пассивном наблюдении повторные появления через ~2,75 с. Новая строка rst/Saved PC не получена: **причина сброса не установлена**. Возврат в ROM через `--before usb_reset --after no_reset --no-stub read_mac`. Не повторять сбросы в цикле. T09 открыт.
+
+### Поправка частоты LCD · только RAM
+
+`a5a2e51` — измерение частоты общее для загрузчика и ядра. При 40 МГц три задержки 20+120+120 мс раньше занимали минимум 1560 мс, теперь расчётно 260 мс. Повторены обе сборки и тесты `all test-storage test-shell test-vm`, `STORAGE_OFFSET=0x538000 all test-t01-host`, `ram-shell`. 91232 байта, SHA-256 `70e0a102900d3dc2fcd4dc3a8e2cdb8f0f598f06e15cde6e709e8871d19c84b2`, stage2 `0x40378144`, ядро `0x403b0018`. Первый info на 1 с вместо 3 с. CRC, обе версии, 13, 49, Snake и Live: 0 повторены, uptime 43 с. Оставлена RAM-сессия. `build/respect-flash.bin` теперь отличается от прошитого. Не считать ускорение подтверждением исправления старта из Flash.
+
 ## T09 · Физические банки и сброс TG0 при загрузке из Flash · 22.12.2026
 
 Продолжение проверки двух процессов ниже. Только исходный ESP32-S3-PICO-1 v0.2, USB 303a:1001, MAC совпал, Flash XMC 8 МиБ. Сверены исходная UiFlow2 и два полных снимка `StickS3-before-T09-20261222-094719.bin` и `StickS3-before-T09-20261222-102431.bin` в `~/RespectOS-backups/`. Снимки совпали, отдельные SHA-256 и `verify_flash` прошли. Состояние защиты читалось в ROM, флаги 0, Secure Boot и Flash Encryption Disabled, после записи повторно без изменений.
