@@ -71,16 +71,23 @@ def compile_c(text):
                '--memory=512m', '--cpus=2', '--pids-limit=64', '--ulimit', 'cpu=20:25',
                '--tmpfs', '/tmp:rw,noexec,nosuid,size=128m,mode=1777', '-w', '/tmp',
                '-e', 'HOME=/tmp', '-v', ziglang.__path__[0] + ':/zig:ro', IMAGE,
-               'sh', '-ec', f'cat > app.c; /zig/zig cc {flags} app.c -o app.wasm; cat app.wasm']
+               'sh', '-ec', f'printf "RESPECTOS_ZIG_VERSION=%s\\n" "$(/zig/zig version)" >&2; '
+               f'cat > app.c; /zig/zig cc {flags} app.c -o app.wasm; cat app.wasm']
     run = subprocess.run(command, input=text.encode(), capture_output=True, timeout=40)
     if run.returncode:
         raise RuntimeError('isolated compiler failed: ' + run.stderr[:512].decode(errors='replace'))
-    return run.stdout, flags
+    marker = b'RESPECTOS_ZIG_VERSION='
+    versions = [line[len(marker):] for line in run.stderr.splitlines() if line.startswith(marker)]
+    if len(versions) != 1 or not re.fullmatch(rb'[0-9]+\.[0-9]+\.[0-9]+', versions[0]):
+        raise RuntimeError('invalid compiler version')
+    version = versions[0].decode('ascii')
+    log = f'compiler: zig {version}\nflags: {flags}\nimage: {IMAGE}\nexit code: {run.returncode}\n'
+    return run.stdout, flags, log
 
 
 def build(operations, version, examples):
     text = source(operations)
-    code, flags = compile_c(text)
+    code, flags, log = compile_c(text)
     raw = MANIFEST.read_bytes().replace(b'0.1.0', version.encode())
     blob = pack(raw, code)
     if len(blob) > 4096:
@@ -93,4 +100,4 @@ def build(operations, version, examples):
         if exports['app_event'](store, ord(op), (a << 16) | (b & 65535)) != answer:
             raise ValueError('generated expression failed example')
     exports['app_stop'](store)
-    return text, blob, flags
+    return text, blob, flags, log + 'validation: calc package and examples passed\n'

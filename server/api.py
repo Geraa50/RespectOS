@@ -2,7 +2,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 from subprocess import TimeoutExpired
+import tempfile
 from threading import Lock
 from uuid import UUID, uuid4
 
@@ -50,35 +52,47 @@ def calculate(op):
     expr, usage = generate(op.prompt)
     operations[op.key] = expr
     samples[op.key] = [op.key, op.a, op.b, op.expected]
-    text, blob, flags = build(operations, f'0.1.{version}', samples.values())
-    return text, blob, flags, usage, dict(revision=version, operations=operations, samples=samples, sdk='0.1')
+    text, blob, flags, log = build(operations, f'0.1.{version}', samples.values())
+    return text, blob, flags, usage, dict(revision=version, operations=operations, samples=samples, sdk='0.1'), log
 
 
 def publish(name, op):
     if not lock.acquire(False):
         raise HTTPException(409, 'model busy')
+    directory = None
     try:
         if name == 'snake':
-            text, blob, flags, x, usage = build_game(op.prompt)
+            text, blob, flags, x, usage, log = build_game(op.prompt)
             details = dict(revision=0, start_x=x, sdk='0.2')
         else:
-            text, blob, flags, usage, details = calculate(op)
+            text, blob, flags, usage, details, log = calculate(op)
         uid = str(uuid4())
-        directory = ROOT / uid
-        directory.mkdir(mode=0o700, parents=True)
-        (directory / f'{name}.c').write_text(text)
-        (directory / f'{name}.hype').write_bytes(blob)
+        ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory = Path(tempfile.mkdtemp(prefix='.build-', dir=ROOT))
+        source = text.encode('utf-8')
+        log_bytes = log.encode('utf-8')
         metadata = dict(id=uid, app=name, **details,
-                        request=op.model_dump(mode='json'), model=MODEL, model_sha256=MODEL_HASH,
-                        usage=usage, compiler='zig 0.13.0', flags=flags,
-                        sha256=hashlib.sha256(blob).hexdigest())
-        (directory / 'record.json').write_text(json.dumps(metadata, indent=2))
+                         request=op.model_dump(mode='json'), model=MODEL, model_sha256=MODEL_HASH,
+                         usage=usage, compiler=log.splitlines()[0].removeprefix('compiler: '), flags=flags,
+                         sha256=hashlib.sha256(blob).hexdigest(), schema=1,
+                         source_sha256=hashlib.sha256(source).hexdigest(),
+                         log_sha256=hashlib.sha256(log_bytes).hexdigest())
+        for filename, data in ((f'{name}.c', source), (f'{name}.hype', blob),
+                               ('build.log', log_bytes),
+                               ('record.json', json.dumps(metadata, indent=2).encode('utf-8'))):
+            fd = os.open(directory / filename, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'wb') as output:
+                output.write(data)
+        os.rename(directory, ROOT / uid)
+        directory = None
         return metadata
     except ValueError as exc:
         raise HTTPException(422, 'model or application validation failed') from exc
     except (OSError, RuntimeError, TimeoutExpired) as exc:
         raise HTTPException(503, 'local model or isolated build unavailable') from exc
     finally:
+        if directory is not None:
+            shutil.rmtree(directory, ignore_errors=True)
         lock.release()
 
 

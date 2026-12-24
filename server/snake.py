@@ -22,12 +22,12 @@ def build_game(prompt):
     header = (SDK / 'respect.h').read_text().removeprefix('#pragma once\n')
     game = (SDK / 'examples/snake.c').read_text().replace('#include "respect.h"', header)
     text = f'#define START_X {value}\n' + game
-    code, flags = compile_c(text)
+    code, flags, log = compile_c(text)
     blob = pack((SDK / 'examples/snake.json').read_bytes(), code)
     if len(blob) > 4096:
         raise ValueError('package too large')
     test_game(code, int(value))
-    return text, blob, flags, int(value), reply.get('usage')
+    return text, blob, flags, int(value), reply.get('usage'), log + 'validation: snake package and frames passed\n'
 
 
 def test_game(code, x):
