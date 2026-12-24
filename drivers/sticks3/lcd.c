@@ -93,15 +93,34 @@ static int pm_read(uint8_t reg)
     return ok ? value : -1;
 }
 
-static int lcd_power_bit(uint8_t reg, int high)
+static int pm_power_bit(uint8_t reg, int mask, int high, int *before, int *after)
 {
     int prior = pm_read(reg);
+    if (before) *before = prior;
+    if (after) *after = -1;
     if (prior < 0) return 0;
-    int value = high ? prior | 4 : prior & ~4;
-    if (prior == value) return 1;
-    int ok = address(0) && send(reg) && send(value);
-    stop();
-    return ok && pm_read(reg) == value;
+    int value = high ? prior | mask : prior & ~mask;
+    int ok = 1;
+    if (prior != value) {
+        ok = address(0) && send(reg) && send(value);
+        stop();
+    }
+    if (!after && (!ok || prior == value)) return ok;
+    int result = pm_read(reg);
+    if (after) *after = result;
+    return ok && result == value;
+}
+
+#if defined(CARDKB2_DIAG) || defined(CARDKB2_POWER)
+int sticks3_grove_enable(int *before, int *after)
+{
+    return pm_power_bit(0x06, 8, 1, before, after);
+}
+#endif
+
+static int lcd_power_bit(uint8_t reg, int high)
+{
+    return pm_power_bit(reg, 4, high, 0, 0);
 }
 
 static void spi(uint8_t byte)

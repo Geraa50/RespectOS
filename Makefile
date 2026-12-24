@@ -44,6 +44,7 @@ test-t01-host: build/respect-flash.bin test-image
 	python3 -m tests.flash_image $(CROSS)nm
 
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h graphics/grid.c graphics/grid.h hal/display.h
+KERNEL_BOARD = hal/cardkb2.h drivers/sticks3/cardkb2.c kernel/cardkb2_poll.h
 ifneq ($(strip $(STORAGE_OFFSET)),)
 STORAGE_FLAGS = -DRESPECT_STORAGE -DRESPECT_STORAGE_OFFSET=$(STORAGE_OFFSET)
 STORAGE_SRC = filesystem/store.c filesystem/banks.c filesystem/flash.c arch/xtensa/storage.c kernel/package_storage.c
@@ -65,7 +66,7 @@ FORCE:
 .PHONY: FORCE
 build/kernel.elf: build/storage-config
 build/kernel.elf: sdk/examples/calc.json sdk/examples/snake.json
-build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/clock.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
+build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/clock.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) $(KERNEL_BOARD) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
 	$(LINK) -DKERNEL -DMAIN=kernel_main $(STORAGE_FLAGS) -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
@@ -73,12 +74,36 @@ build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 	python3 tools/pack_kernel.py build/kernel.bin $@ $$($(CROSS)objdump -h $< | awk '$$2==".text" {print $$4}') $$($(CROSS)nm $< | awk '$$3=="_start" {print $$1}')
 
 DISPLAY = drivers/sticks3/lcd.c graphics/splash.c graphics/splash.h hal/display.h
-build/boot.elf: arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c arch/xtensa/clock.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk drivers/sticks3/buttons.c $(DISPLAY)
-	$(LINK) -DMAIN=boot_main $(filter %.c %.S,$^) -o $@
+BOOT_DEPS = arch/xtensa/boot.ld arch/xtensa/start.S arch/xtensa/usb.c arch/xtensa/clock.c bootloader/main.c bootloader/image.c bootloader/image.h hal/early.h bootloader/payload.S build/kernel.rsk drivers/sticks3/buttons.c $(DISPLAY) arch/xtensa/watchdog.h
+CARDKB2_POWER ?= 0
+ifeq ($(CARDKB2_POWER),1)
+CARDKB2_POWER_FLAG = -DCARDKB2_POWER
+else ifneq ($(CARDKB2_POWER),0)
+$(error CARDKB2_POWER must be 0 or 1)
+endif
+
+build/cardkb2-power-config: FORCE | build
+	@printf '%s\n' '$(CARDKB2_POWER)' > $@.tmp
+	@cmp -s $@.tmp $@ || mv $@.tmp $@
+	@rm -f $@.tmp
+
+build/boot.elf: $(BOOT_DEPS) build/cardkb2-power-config
+	$(LINK) -DMAIN=boot_main $(CARDKB2_POWER_FLAG) $(filter %.c %.S,$^) -o $@
 build/kernel.elf: arch/xtensa/watchdog.h
-build/boot.elf: arch/xtensa/watchdog.h
 
 build/respect.bin: build/boot.elf
+	$(ESPTOOL) elf2image --flash_size 8MB --flash_mode dio --flash_freq 40m -o $@ $<
+
+ifneq ($(filter build/boot-cardkb2.elf build/cardkb2.bin ram-cardkb2,$(MAKECMDGOALS)),)
+ifneq ($(strip $(STORAGE_OFFSET)),)
+$(error CardKB2 diagnostics require an empty STORAGE_OFFSET)
+endif
+endif
+
+build/boot-cardkb2.elf: $(BOOT_DEPS)
+	$(LINK) -DMAIN=boot_main -DCARDKB2_DIAG $(filter %.c %.S,$^) -o $@
+
+build/cardkb2.bin: build/boot-cardkb2.elf
 	$(ESPTOOL) elf2image --flash_size 8MB --flash_mode dio --flash_freq 40m -o $@ $<
 
 test-image: build/kernel.rsk
@@ -88,6 +113,10 @@ test-image: build/kernel.rsk
 PORT ?= /dev/ttyACM0
 ram: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT)
+
+.PHONY: ram-cardkb2
+ram-cardkb2: build/cardkb2.bin
+	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --cardkb2 --t02 --heap --lcd
 
 .PHONY: ram-heap ram-lcd ram-shell test-lcd test-shell
 ram-heap: RAM_FLAGS = --heap
@@ -101,6 +130,10 @@ test-shell: | build
 	build/test-shell
 	$(CC) $(WARN) -std=c11 -I. shell/input.c shell/terminal.c tests/input.c -o build/test-input
 	build/test-input
+	$(CC) $(WARN) -std=c11 -I. shell/input.c shell/terminal.c tests/cardkb2.c -o build/test-cardkb2
+	build/test-cardkb2
+	$(CC) $(WARN) -std=c11 -I. shell/input.c shell/terminal.c tests/cardkb2_poll.c -o build/test-cardkb2-poll
+	build/test-cardkb2-poll
 
 test-lcd: | build
 	$(CC) $(WARN) -std=c11 -I. graphics/splash.c tests/display.c -o build/test-lcd

@@ -5,6 +5,9 @@
 #include "arch/xtensa/watchdog.h"
 
 extern const uint8_t image_start[], image_end[];
+#if defined(CARDKB2_DIAG) || defined(CARDKB2_POWER)
+extern int sticks3_grove_enable(int *before, int *after);
+#endif
 
 static void kernel_marker(void)
 {
@@ -60,6 +63,24 @@ static int splash(void)
     splash_render(&frame);
     display_present(&frame);
     early_puts("LCD: 240x135 sent\r\n");
+#ifdef CARDKB2_DIAG
+    int before, after;
+    int ok = sticks3_grove_enable(&before, &after);
+    static char grove_line[] = "Grove PWR_CFG register before=???????? after=????????\r\n";
+    volatile char *fields = grove_line;
+    for (unsigned i = 0; i < 8; ++i) {
+        fields[30 + i] = '?';
+        fields[45 + i] = '?';
+    }
+    if (before >= 0) hex(grove_line + 30, (uint32_t)before);
+    if (after >= 0) hex(grove_line + 45, (uint32_t)after);
+    early_puts(grove_line);
+    early_puts(ok ? "Grove PWR_CFG verified (not voltage)\r\n" :
+                    "Grove PWR_CFG error (not voltage)\r\n");
+#elif defined(CARDKB2_POWER)
+    int before, after;
+    (void)sticks3_grove_enable(&before, &after);
+#endif
     return 1;
 }
 

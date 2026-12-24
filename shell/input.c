@@ -23,6 +23,14 @@ void input_action(struct input_state *state, enum action action)
     if (action == LAYOUT) state->russian ^= 1;
 }
 
+int cardkb2_key(int raw)
+{
+    /* M5Stack CardKB2 I2C keymaps: printable ASCII, LF, BS, and Fn+1 (ESC). */
+    if ((raw >= 0x20 && raw <= 0x7e) || raw == '\n' || raw == '\b' || raw == 0x1b)
+        return raw;
+    return 0;
+}
+
 static unsigned russian(uint8_t c)
 {
     static const char keys[] = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>";

@@ -79,15 +79,31 @@ def shell_test(stream):
         raise SystemExit('Uptime did not advance')
 
 
-def main(port, t02=False, heap=False, lcd=False, shell=False):
+def cardkb2_test(stream):
+    attempts = 5
+    for attempt in range(attempts):
+        stream.write(b'\x1e')
+        reply = stream.read_until(b'\r\n', size=128)
+        if reply == b'CardKB2: 0x5F ACK\r\n':
+            print(reply.decode(), end='')
+            return
+        if attempt + 1 < attempts:
+            time.sleep(0.4)
+    last_reply = repr(reply) if reply else 'no USB response'
+    raise SystemExit(f'CardKB2: no ACK from I2C address 0x5F after {attempts} attempts '
+                     f'(last result: {last_reply})')
+
+
+def main(port, t02=False, heap=False, lcd=False, shell=False, cardkb2=False):
     image = Path('build/kernel.rsk').read_bytes()
     load, entry, size = unpack_from('<III', image, 4)
     expected = (f'RespectOS: stage2 v1\r\n{load:08x}-{load+size:08x} '
                 f'entry={entry:08x}\r\nRespectOS: kernel entered\r\n').encode()
+    filename = 'build/cardkb2.bin' if cardkb2 else 'build/respect.bin'
     with BootPort(port, 115200, timeout=1) as stream:
         chip = ESP32S3ROM(stream)
         chip.connect(mode='no_reset', attempts=2)
-        esptool.cmds.load_ram(chip, Namespace(filename='build/respect.bin'))
+        esptool.cmds.load_ram(chip, Namespace(filename=filename))
         stream.timeout = 0.1
         deadline = time.monotonic() + 8
         trace = bytearray()
@@ -99,10 +115,14 @@ def main(port, t02=False, heap=False, lcd=False, shell=False):
                 raise SystemExit('LCD power setup failed')
             if lcd and b'LCD: 240x135 sent\r\n' not in after:
                 continue
-            if shell and not after.endswith(b'\r\n> '):
+            if (shell or cardkb2) and not after.endswith(b'\r\n> '):
                 continue
             if marker and (not heap or memory_ok) and (not t02 or progress(after)):
                 print(trace.decode(errors='replace'), end='')
+                if cardkb2:
+                    if b'Grove PWR_CFG verified' not in trace:
+                        raise SystemExit('CardKB2: boot trace lacks Grove PWR_CFG verified')
+                    cardkb2_test(stream)
                 if shell:
                     shell_test(stream)
                 return
@@ -116,4 +136,5 @@ if __name__ == '__main__':
     parser.add_argument('--heap', action='store_true')
     parser.add_argument('--lcd', action='store_true')
     parser.add_argument('--shell', action='store_true')
+    parser.add_argument('--cardkb2', action='store_true', help='load build/cardkb2.bin')
     main(**vars(parser.parse_args()))

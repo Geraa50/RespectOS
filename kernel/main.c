@@ -6,7 +6,11 @@
 #include "graphics/grid.h"
 #include "heap.h"
 #include "runtime/package.h"
+#ifdef KERNEL
 #include "arch/xtensa/watchdog.h"
+#include "hal/cardkb2.h"
+#include "kernel/cardkb2_poll.h"
+#endif
 #ifdef RESPECT_STORAGE
 #include "hal/storage.h"
 #include "kernel/package_storage.h"
@@ -29,13 +33,17 @@ extern int heap_probe(const struct early_console *early, struct heap *pool);
 
 static void first(void)
 {
+#ifdef KERNEL
     uint32_t fed_switch = switches;
+#endif
     for (;;) {
         ++counts[0];
+#ifdef KERNEL
         if (switches != fed_switch) {
             fed_switch = switches;
             tg0_feed();
         }
+#endif
     }
 }
 
@@ -102,6 +110,10 @@ static void poll_buttons(void)
         }
     }
 }
+
+#ifdef KERNEL
+static struct cardkb2_poll keyboard;
+#endif
 
 static void package(const char *cmd, const char *args)
 {
@@ -335,7 +347,12 @@ static void second(void)
                 else if (event == BACK) leave_game();
                 else game_event(3, event == MENU ? 'a' : 'd');
             } else {
+#ifdef KERNEL
+                int c = cardkb2_poll_input(&keyboard, cpu_cycles, cardkb2_read,
+                                           console->read_byte, console->write_text);
+#else
                 int c = console->read_byte();
+#endif
                 if (c < 0) {
                     if (redraw && !showing_frame && !playing) screen_flush(term.line, term.length);
                     redraw = 0;
@@ -388,13 +405,20 @@ void *kernel_tick(void *frame)
 
 void kernel_main(const struct early_console *early)
 {
+#ifdef KERNEL
     tg0_feed();
+#endif
     hz = cpu_hz();
     previous = cpu_cycles();
     console = early;
     console->entered();
     if (!heap_init(&pool, arena, sizeof arena / sizeof arena[0]) || !heap_probe(console, &pool)) return;
     if (console->splash) lcd = console->splash();
+#ifdef KERNEL
+    uint32_t cycles_per_us = hz ? hz / 1000000u + (hz % 1000000u != 0) : 240u;
+    cardkb2_init(cycles_per_us);
+    cardkb2_poll_init(&keyboard, cpu_cycles(), cycles_per_us);
+#endif
     frames[0] = cpu_context(counter_stack, sizeof counter_stack, first);
     frames[1] = cpu_context(terminal_stack, sizeof terminal_stack, second);
     cpu_start(frames[0]);
