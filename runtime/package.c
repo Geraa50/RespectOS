@@ -16,9 +16,67 @@ const struct installed_app *package_info(enum slot slot)
 }
 static uint8_t calculator[4096];
 static uint8_t staging[4096], installed[4096];
+static struct studio_app studio_apps[STUDIO_SLOTS];
+static uint8_t studio_code[STUDIO_SLOTS][sizeof staging];
+static int studio_running, game_running;
+
+const struct studio_app *package_studio_info(unsigned index)
+{
+    return index < STUDIO_SLOTS && studio_apps[index].info.bytes ? &studio_apps[index] : NULL;
+}
+
+static int id_char(unsigned char c, unsigned i)
+{
+    return (c >= 'a' && c <= 'z') || (i && ((c >= '0' && c <= '9') || c == '_'));
+}
+
+int studio_id_valid(const char *id)
+{
+    unsigned n = 0;
+    while (id_char(id[n], n)) if (++n > STUDIO_ID_MAX) return 0;
+    return n && !id[n] && strcmp(id, "probe") && strcmp(id, "calc") && strcmp(id, "snake");
+}
+
+static int studio_manifest(const uint8_t *raw, unsigned len, char *id)
+{
+    static const char prefix[] = "{\"id\":\"";
+    static const char middle[] = "\",\"name\":\"";
+    static const char suffix[] = "\",\"version\":\"0.1.0\",\"sdk_version\":\"0.3\","
+        "\"runtime\":\"wasm32\",\"entry\":\"app_start\",\"permissions\":[],\"background\":false,"
+        "\"commands\":[],\"assets\":[],\"memory_limit_kib\":64}";
+    if (len < sizeof prefix - 1 || memcmp(raw, prefix, sizeof prefix - 1)) return 0;
+    raw += sizeof prefix - 1;
+    len -= sizeof prefix - 1;
+    unsigned n = 0;
+    while (n < len && n < STUDIO_ID_MAX && id_char(raw[n], n)) {
+        id[n] = raw[n];
+        ++n;
+    }
+    id[n] = 0;
+    return studio_id_valid(id) && len == 2*n + sizeof middle + sizeof suffix - 2 &&
+        !memcmp(raw + n, middle, sizeof middle - 1) &&
+        !memcmp(raw + n + sizeof middle - 1, id, n) &&
+        !memcmp(raw + 2*n + sizeof middle - 1, suffix, sizeof suffix - 1);
+}
+
+static unsigned studio_index(const char *id, int allow_empty)
+{
+    unsigned empty = STUDIO_SLOTS;
+    for (unsigned i = 0; i < STUDIO_SLOTS; ++i) {
+        if (!strcmp(studio_apps[i].id, id)) return i;
+        if (!studio_apps[i].info.bytes && empty == STUDIO_SLOTS) empty = i;
+    }
+    return allow_empty ? empty : STUDIO_SLOTS;
+}
 static unsigned received;
 static enum { IDLE, OFFERED, ACCEPTED } offer;
 static uint8_t proposed[32];
+
+int package_offer_pending(void)
+{
+    return offer != IDLE;
+}
+
 #ifdef RESPECT_STORAGE
 static const struct flash *package_flash;
 #endif
@@ -76,10 +134,12 @@ struct candidate {
     const uint8_t *code;
     unsigned bytes, revision;
     uint8_t digest[32];
+    char id[STUDIO_ID_MAX + 1];
+    unsigned index;
 };
 
 static int prepare(struct frame_result *result, enum slot expected,
-                   struct candidate *candidate)
+                   const char *id, struct candidate *candidate)
 {
     unsigned size = received ? received - 1 : 0;
     received = 0;
@@ -91,10 +151,15 @@ static int prepare(struct frame_result *result, enum slot expected,
         !memcmp(raw, calc_start, m - 4) && !memcmp(raw + m - 3, "\"}\n", 3) &&
         raw[m - 4] >= '0' && raw[m - 4] <= '9';
     int snake = m == (uintptr_t)snake_end - (uintptr_t)snake_start && !memcmp(raw, snake_start, m);
-    if (!snake && !calc && (m != (uintptr_t)profile_end - (uintptr_t)profile_start ||
-                  memcmp(raw, profile_start, m))) return 0;
-    enum slot slot = snake ? SNAKE_SLOT : calc ? CALC_SLOT : PROBE_SLOT;
+    int probe = m == (uintptr_t)profile_end - (uintptr_t)profile_start && !memcmp(raw, profile_start, m);
+    enum slot slot = snake ? SNAKE_SLOT : calc ? CALC_SLOT : probe ? PROBE_SLOT : SLOT_COUNT;
     if (expected != SLOT_COUNT && slot != expected) return 0;
+    if (slot == SLOT_COUNT) {
+        if (offer != IDLE || !studio_manifest(raw, m, candidate->id) ||
+            (*id && strcmp(id, candidate->id))) return 0;
+        candidate->index = studio_index(candidate->id, 1);
+        if (candidate->index == STUDIO_SLOTS) return 0;
+    } else if (*id) return 0;
     SHA256_CTX ctx;
     uint8_t digest[32];
     sha256_init(&ctx);
@@ -104,7 +169,12 @@ static int prepare(struct frame_result *result, enum slot expected,
     if (memcmp(staging + 20, digest, 32)) return 0;
     if (offer == ACCEPTED && (!(game_offer ? snake : calc) || memcmp(proposed, digest, 32))) return 0;
     const uint8_t *code = staging + 52 + m;
-    if (snake) {
+    if (slot == SLOT_COUNT) {
+        struct studio_frame trial;
+        int ok = vm_studio(code, n, &trial) && vm_step(1, '+') && vm_step(1, '-') &&
+            vm_step(1, 'r') && vm_close();
+        if (vm_cleanup() || !ok) return 0;
+    } else if (snake) {
         struct grid_frame trial;
         int ok = vm_play(code, n, &trial) && vm_step(2, 0) && vm_close();
         if (vm_cleanup() || !ok || trial.serial < 2) return 0;
@@ -124,22 +194,30 @@ static int prepare(struct frame_result *result, enum slot expected,
 
 static void publish(const struct candidate *candidate)
 {
-    if (candidate->slot == SNAKE_SLOT) memcpy(game, candidate->code, candidate->bytes);
-    else if (candidate->slot == CALC_SLOT) memcpy(calculator, candidate->code, candidate->bytes);
-    else memcpy(installed, candidate->code, candidate->bytes);
-    struct installed_app *app = &apps[candidate->slot];
+    struct installed_app *app;
+    if (candidate->slot == SLOT_COUNT) {
+        unsigned i = candidate->index;
+        memcpy(studio_code[i], candidate->code, candidate->bytes);
+        memcpy(studio_apps[i].id, candidate->id, strlen(candidate->id) + 1);
+        app = &studio_apps[i].info;
+    } else {
+        uint8_t *code = candidate->slot == SNAKE_SLOT ? game :
+                        candidate->slot == CALC_SLOT ? calculator : installed;
+        memcpy(code, candidate->code, candidate->bytes);
+        app = &apps[candidate->slot];
+    }
     app->bytes = candidate->bytes;
     app->revision = candidate->revision;
     memcpy(app->digest, candidate->digest, sizeof app->digest);
 }
 
-static int install(struct frame_result *result, enum slot expected, int persist)
+static int install(struct frame_result *result, enum slot expected, int persist, const char *id)
 {
 #ifndef RESPECT_STORAGE
     (void)persist;
 #endif
     struct candidate candidate;
-    if (!prepare(result, expected, &candidate)) return 0;
+    if (!prepare(result, expected, id, &candidate)) return 0;
 #ifdef RESPECT_STORAGE
     if (persist && package_flash && (candidate.slot == CALC_SLOT || candidate.slot == SNAKE_SLOT) &&
         !banks_save(package_flash, candidate.slot == CALC_SLOT ? STORE_CALC : STORE_SNAKE,
@@ -162,13 +240,13 @@ int package_restore(enum slot slot)
     size_t length;
 
     if (!package_flash || (slot != CALC_SLOT && slot != SNAKE_SLOT) ||
-        offer != IDLE || received) return 0;
+        offer != IDLE || received || studio_running || game_running) return 0;
     stored = slot == CALC_SLOT ? STORE_CALC : STORE_SNAKE;
     if (!banks_load(package_flash, stored, staging, sizeof staging, &length) ||
         length > sizeof staging) return 0;
     received = (unsigned)length + 1;
     offer = IDLE;
-    return install(&result, slot, 0);
+    return install(&result, slot, 0, "");
 }
 
 static int rollback(enum slot slot, struct frame_result *result)
@@ -184,7 +262,7 @@ static int rollback(enum slot slot, struct frame_result *result)
     if (!banks_load_previous(package_flash, stored, staging, sizeof staging, &length) ||
         length > sizeof staging) return 0;
     received = (unsigned)length + 1;
-    if (!prepare(result, slot, &candidate)) return 0;
+    if (!prepare(result, slot, "", &candidate)) return 0;
     if (!banks_rollback(package_flash, stored)) return 0;
     publish(&candidate);
     return 1;
@@ -193,14 +271,44 @@ static int rollback(enum slot slot, struct frame_result *result)
 
 int game_open(struct grid_frame *grid)
 {
+    if (studio_running || game_running) return 0;
     unsigned game_size = apps[SNAKE_SLOT].bytes;
-    if (game_size && vm_play(game, game_size, grid)) return 1;
+    if (game_size && vm_play(game, game_size, grid)) return game_running = 1;
     vm_cleanup();
     return 0;
 }
 
 int game_close(void)
 {
+    if (!game_running) return 0;
+    game_running = 0;
+    int ok = vm_close();
+    return !vm_cleanup() && ok;
+}
+
+int studio_open(const char *id, struct studio_frame *frame)
+{
+    if (studio_running || game_running || !studio_id_valid(id)) return 0;
+    unsigned i = studio_index(id, 0);
+    if (i == STUDIO_SLOTS) return 0;
+    if (vm_studio(studio_code[i], studio_apps[i].info.bytes, frame)) return studio_running = 1;
+    vm_cleanup();
+    return 0;
+}
+
+int studio_key_event(unsigned ascii)
+{
+    if (!studio_running || ascii < 32 || ascii > 126 || ascii == 'q') return 0;
+    if (vm_step(1, ascii)) return 1;
+    studio_running = 0;
+    vm_cleanup();
+    return 0;
+}
+
+int studio_close(void)
+{
+    if (!studio_running) return 0;
+    studio_running = 0;
     int ok = vm_close();
     return !vm_cleanup() && ok;
 }
@@ -208,7 +316,7 @@ int game_close(void)
 int calculate(unsigned op, unsigned operands, int32_t *answer)
 {
     unsigned calculator_size = apps[CALC_SLOT].bytes;
-    if (!calculator_size) return 0;
+    if (!calculator_size || studio_running || game_running) return 0;
     struct frame_result result;
     const char *error = vm_event(calculator, calculator_size, op, operands, &result);
     if (vm_cleanup() || error) return 0;
@@ -218,6 +326,7 @@ int calculate(unsigned op, unsigned operands, int32_t *answer)
 
 int package_command(const char *cmd, const char *args, struct frame_result *result)
 {
+    if (studio_running || game_running) return 0;
     if (!strcmp(cmd, "rollback")) {
 #ifdef RESPECT_STORAGE
         if (!strcmp(args, "calc")) return rollback(CALC_SLOT, result);
@@ -239,14 +348,12 @@ int package_command(const char *cmd, const char *args, struct frame_result *resu
     if (offer == OFFERED && strcmp(cmd, "run")) return 0;
     if (!strcmp(cmd, "begin") && !*args) { received = 1; return 1; }
     if (!strcmp(cmd, "chunk")) return append(args);
-    if (!strcmp(cmd, "install") && !*args) {
-        int ok = install(result, SLOT_COUNT,
+    if (!strcmp(cmd, "install")) {
+        int persist = 0;
 #ifdef RESPECT_STORAGE
-                         offer == ACCEPTED
-#else
-                         0
+        persist = offer == ACCEPTED;
 #endif
-                         );
+        int ok = install(result, SLOT_COUNT, persist, args);
         offer = IDLE;
         return ok;
     }

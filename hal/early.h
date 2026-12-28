@@ -12,8 +12,14 @@ struct early_console {
     void (*write_text)(const char *);
     row_writer rows;
     unsigned (*buttons)(void);
+#ifdef RESPECT_STUDIO_S01
+    unsigned (*write_packet)(const char *, unsigned);
+#endif
 };
 void buttons_init(void);
 unsigned buttons_read(void);
 int early_getc(void);
 void early_puts(const char *text);
+#ifdef RESPECT_STUDIO_S01
+unsigned early_usb_packet(const char *, unsigned);
+#endif

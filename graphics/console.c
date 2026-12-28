@@ -73,7 +73,7 @@ static uint8_t glyph(const uint8_t **text, const uint8_t *end)
     return code == 0x401 ? 192 : code == 0x451 ? 193 : '?';
 }
 
-static void paint(unsigned y, const uint8_t *chars, unsigned height, int inverse)
+static void paint_ink(unsigned y, const uint8_t *chars, unsigned height, int inverse, struct ink ink)
 {
     uint8_t pixels[20][SCREEN_W / 8];
     for (unsigned j = 0; j < height; ++j)
@@ -86,7 +86,28 @@ static void paint(unsigned y, const uint8_t *chars, unsigned height, int inverse
                 if (bits & (1u << j)) pixels[(height-7)/2+j][x/8] ^= 1u << (x%8);
         }
     }
-    writer(y, height, pixels, palette[color_index]);
+    writer(y, height, pixels, ink);
+}
+
+static void paint(unsigned y, const uint8_t *chars, unsigned height, int inverse)
+{
+    paint_ink(y, chars, height, inverse, palette[color_index]);
+}
+
+void screen_studio(const struct studio_frame *frame)
+{
+    if (!writer) return;
+    unsigned c = frame->color;
+    unsigned light = 299 * (c >> 11) * 2 + 587 * ((c >> 5) & 63) + 114 * (c & 31) * 2;
+    struct ink ink = {.background = c, .text = light >= 31500 ? 0 : 0xffff};
+    for (unsigned i = 0; i < STUDIO_ROWS; ++i) {
+        uint8_t line[COLS] = {0};
+        for (unsigned j = 0; j < STUDIO_COLS && frame->rows[i][j]; ++j)
+            line[j] = frame->rows[i][j];
+        paint_ink(i * 16, line, 16, 0, ink);
+    }
+    static const uint8_t blank[COLS];
+    paint_ink(STUDIO_ROWS * 16, blank, SCREEN_H - STUDIO_ROWS * 16, 0, ink);
 }
 
 static void clear(void)
@@ -150,6 +171,17 @@ void screen_restore(void)
     dirty = (1u << LINES) - 1;
     paint_title();
 }
+
+#ifdef RESPECT_STUDIO_S01
+void screen_pair_code(const char *code)
+{
+    uint8_t line[COLS] = "Studio code: ";
+    for (unsigned i = 0; i < 6; ++i) line[13 + i] = code[i];
+    static const uint8_t confirm[COLS] = "Compare code, then CardKB2 Enter";
+    paint(SCREEN_TITLE_H, line, HEIGHT, 1);
+    paint(SCREEN_TITLE_H + HEIGHT, confirm, HEIGHT, 1);
+}
+#endif
 
 void screen_start(row_writer send)
 {

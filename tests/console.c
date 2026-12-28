@@ -66,4 +66,19 @@ int main(void)
     screen_flush("", 0);
     assert(!memcmp(&ru, &lcd, sizeof ru));
     assert(memcmp(ru.rows, blank.rows, 15 * sizeof ru.rows[0]));
+    struct studio_frame app = {.rows = {[7] = "A"}, .color = 0x0015};
+    painted = 0;
+    screen_studio(&app);
+    assert(painted == SCREEN_H);
+    for (unsigned y = 0; y < SCREEN_H; ++y) {
+        assert(seen[y].background == 0x0015 && seen[y].text == 0xffff);
+        if (y < 7 * 16 || y >= 8 * 16) {
+            static const uint8_t empty[SCREEN_W / 8];
+            assert(!memcmp(lcd.rows[y], empty, sizeof empty));
+        }
+    }
+    assert(lcd.rows[117][0]);
+    screen_restore();
+    screen_flush("", 0);
+    assert(!memcmp(&ru, &lcd, sizeof ru));
 }

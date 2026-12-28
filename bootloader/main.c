@@ -107,7 +107,10 @@ void boot_main(void)
     early_puts(line);
     buttons_init();
     static const struct early_console console = {
-        kernel_marker, sample, memory, splash, early_getc, early_puts, display_rows, buttons_read
+        kernel_marker, sample, memory, splash, early_getc, early_puts, display_rows, buttons_read,
+#ifdef RESPECT_STUDIO_S01
+        early_usb_packet,
+#endif
     };
     ((void (*)(const struct early_console *))img.entry)(&console);
 }

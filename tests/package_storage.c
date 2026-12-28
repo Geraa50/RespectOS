@@ -63,6 +63,8 @@ static int nor_erase(void *context, uint32_t offset, size_t size)
 }
 
 void vm_init(void) {}
+int vm_studio(const uint8_t *code, unsigned length, struct studio_frame *frame)
+{ (void)code; (void)length; (void)frame; return 0; }
 unsigned vm_cleanup(void) { return 0; }
 const char *vm_event(const uint8_t *code, unsigned length, unsigned type,
                      unsigned value, struct frame_result *result)

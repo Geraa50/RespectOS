@@ -161,10 +161,24 @@ static void usb_without_card(void)
     assert(!term.length && !term.rejected);
 }
 
+static void usb_source(void)
+{
+    start(0);
+    raw = '/';
+    usb_byte = 0x1d;
+    now = 10 * MS;
+    int usb;
+    assert(cardkb2_poll_input_source(&poll, cycles, read_card, read_usb, write_text, &usb) == '/');
+    assert(!usb && usb_byte == 0x1d);
+    assert(cardkb2_poll_input_source(&poll, cycles, read_card, read_usb, write_text, &usb) == 0x1d);
+    assert(usb && !output[0]);
+}
+
 int main(void)
 {
     timing_and_status();
     wraparound();
     usb_during_card_stream();
     usb_without_card();
+    usb_source();
 }

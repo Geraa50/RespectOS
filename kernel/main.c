@@ -16,6 +16,13 @@
 #include "kernel/package_storage.h"
 #endif
 #include <string.h>
+#ifdef RESPECT_STUDIO_S01
+#if defined(RESPECT_STORAGE) || defined(RESPECT_STORAGE_WRITE)
+#error Studio S01 is RAM-only
+#endif
+#include "kernel/studio_s01.h"
+static struct studio_s01 studio;
+#endif
 
 static _Alignas(16) uint8_t counter_stack[2048], terminal_stack[16384];
 static void *frames[2];
@@ -49,18 +56,37 @@ static void first(void)
 
 static void output(const char *text)
 {
+#ifdef RESPECT_STUDIO_S01
+    studio_text(&studio, text);
+#else
     console->write_text(text);
+#endif
     if (lcd) screen_output(text);
+}
+
+static char *decimal(char value[11], uint32_t n)
+{
+    char *p = value + 11;
+    *--p = 0;
+    do { *--p = '0' + n % 10; n /= 10; } while (n);
+    return p;
 }
 
 static void metric(const char *label, uint32_t n)
 {
     char value[11];
-    char *p = value + sizeof value;
-    *--p = 0;
-    do { *--p = '0' + n % 10; n /= 10; } while (n);
     output(label);
-    output(p);
+    output(decimal(value, n));
+}
+
+static void hex_digest(char *out, const uint8_t *digest, unsigned size)
+{
+    static const char hex[] = "0123456789abcdef";
+    for (unsigned j = 0; j < size; ++j) {
+        *out++ = hex[digest[j] >> 4];
+        *out++ = hex[digest[j] & 15];
+    }
+    *out = 0;
 }
 
 static void info(unsigned page)
@@ -115,6 +141,7 @@ static void poll_buttons(void)
 static struct cardkb2_poll keyboard;
 #endif
 
+#ifndef RESPECT_STUDIO_S01
 static void package(const char *cmd, const char *args)
 {
     struct frame_result f;
@@ -138,6 +165,7 @@ static void package(const char *cmd, const char *args)
         showing_frame = 1;
     }
 }
+#endif
 
 #ifdef RESPECT_STORAGE
 static void run_calculator(void)
@@ -208,7 +236,6 @@ static void game_event(unsigned type, unsigned key)
 static void list_apps(void)
 {
     static const char *const names[] = {"probe", "calc", "snake"};
-    static const char hex[] = "0123456789abcdef";
     output("RAM apps | WASM bytes");
     for (unsigned i = 0; i < SLOT_COUNT; ++i) {
         const struct installed_app *app = package_info(i);
@@ -218,15 +245,135 @@ static void list_apps(void)
         metric(" 0.1.", app->revision);
         metric(" ", app->bytes);
         char digest[66] = " ";
-        for (unsigned j = 0; j < sizeof app->digest; ++j) {
-            digest[2*j + 1] = hex[app->digest[j] >> 4];
-            digest[2*j + 2] = hex[app->digest[j] & 15];
-        }
+        hex_digest(digest + 1, app->digest, sizeof app->digest);
+#ifdef RESPECT_STUDIO_S01
+        studio_text(&studio, digest);
+#else
         console->write_text(digest);
+#endif
         digest[9] = 0;
         if (lcd) screen_output(digest);
     }
 }
+
+static void usb_text(const char *text)
+{
+#ifdef RESPECT_STUDIO_S01
+    studio_text(&studio, text);
+#else
+    console->write_text(text);
+#endif
+}
+
+#ifndef RESPECT_STUDIO_S01
+static struct studio_frame app_frame;
+static int running_app;
+
+static void render_app(void)
+{
+    if (lcd) screen_studio(&app_frame);
+    else for (unsigned i = 0; i < STUDIO_ROWS; ++i) {
+        usb_text(app_frame.rows[i]);
+        usb_text("\r\n");
+    }
+}
+
+static void leave_app(int ok)
+{
+    running_app = 0;
+    if (lcd) screen_restore();
+    output(ok ? "App stopped\r\n" : "ERR app\r\n");
+    usb_text("> ");
+}
+
+static void app_key(int c)
+{
+    if (c == 'q') leave_app(studio_close());
+    else if (c >= 32 && c <= 126) {
+        unsigned serial = app_frame.serial;
+        if (!studio_key_event(c)) leave_app(0);
+        else if (app_frame.serial != serial) render_app();
+    }
+}
+
+#if !defined(RESPECT_STORAGE) && !defined(RESPECT_STORAGE_WRITE)
+static char *append_text(char *out, const char *text)
+{
+    size_t n = strlen(text);
+    memcpy(out, text, n);
+    return out + n;
+}
+
+static void studio_ram_inventory(void)
+{
+    static const char header[] = "S04 RAM 0.3\r\n";
+    char reply[sizeof header + STUDIO_SLOTS * (STUDIO_ID_MAX + 1 + 10 + 1 + 64 + 2)
+               + sizeof "> " - 1];
+    char *out = append_text(reply, header);
+    for (unsigned i = 0; i < STUDIO_SLOTS; ++i) {
+        const struct studio_app *app = package_studio_info(i);
+        if (!app) continue;
+        char value[11];
+        out = append_text(out, app->id);
+        *out++ = ' ';
+        out = append_text(out, decimal(value, app->info.bytes));
+        *out++ = ' ';
+        hex_digest(out, app->info.digest, sizeof app->info.digest);
+        out += 2 * sizeof app->info.digest;
+        out = append_text(out, "\r\n");
+    }
+    *append_text(out, "> ") = 0;
+    usb_text(reply);
+}
+
+static int studio_ram_usb(const struct terminal *term, const struct input_state *input, int c)
+{
+    static enum { NO_LINE, DISCARD_LINE, DISCARD_LF } discard;
+    if (discard == DISCARD_LINE || (running_app && c == '/')) {
+        /* Finish discarding even if a local key closed the app mid-line. */
+        discard = c == '\r' ? DISCARD_LF : c == '\n' ? NO_LINE : DISCARD_LINE;
+        return 1;
+    }
+    if (c == 0x1d) {
+        if (!running_app && !playing && !showing_frame && !input->menu && !input->russian &&
+            !term->length && !term->rejected && !package_offer_pending())
+            studio_ram_inventory();
+        return 1;
+    }
+    int skip = discard == DISCARD_LF && c == '\n';
+    discard = NO_LINE;
+    return skip;
+}
+#endif
+
+static int studio_line(const char *line)
+{
+    if (!strcmp(line, "/studio-apps")) {
+        output("RAM apps | SDK 0.3 | WASM bytes");
+        for (unsigned i = 0; i < STUDIO_SLOTS; ++i) {
+            const struct studio_app *app = package_studio_info(i);
+            if (!app) continue;
+            output("\r\n");
+            output(app->id);
+            metric(" ", app->info.bytes);
+        }
+        return 1;
+    }
+    static const char run[] = "/run ";
+    for (unsigned i = 0; i < sizeof run - 1; ++i)
+        if (line[i] != run[i]) return 0;
+    const char *id = line + sizeof run - 1;
+    if (!studio_id_valid(id)) return 0;
+    running_app = studio_open(id, &app_frame);
+    if (!running_app) {
+        output("ERR app");
+        return TERMINAL_GAME_HANDLED;
+    }
+    render_app();
+    usb_text("App: ASCII keys, q exit\r\n");
+    return TERMINAL_GAME_STARTED;
+}
+#endif
 
 static int game_line(const char *line)
 {
@@ -244,12 +391,16 @@ static int game_line(const char *line)
         return 1;
     }
     if (!playing) {
+#ifndef RESPECT_STUDIO_S01
+        int handled = studio_line(line);
+        if (handled) return handled;
+#endif
         if (strcmp(line, "/snake")) return 0;
         playing = game_open(&grid);
         if (!playing) { output("ERR snake"); return 1; }
         render_grid(1);
         last_move = switches;
-        console->write_text("Snake: a/d turn, r restart, q exit");
+        usb_text("Snake: a/d turn, r restart, q exit");
     } else if (!strcmp(line, "q")) leave_game();
     else if (!strcmp(line, "?")) {
         metric("Frame: ", grid.serial);
@@ -262,8 +413,8 @@ static int game_line(const char *line)
                 }
     } else if (!strcmp(line, "a") || !strcmp(line, "d") || !strcmp(line, "r")) {
         game_event(3, *line);
-        if (playing) console->write_text("OK");
-    } else console->write_text("ERR key");
+        if (playing) usb_text("OK");
+    } else usb_text("ERR key");
     return 1;
 }
 
@@ -281,6 +432,67 @@ static void shutdown(int reboot)
     cpu_shutdown(reboot);
 }
 
+#ifdef RESPECT_STUDIO_S01
+static void studio_terminal_screen(struct input_state *input)
+{
+    if (input->menu) {
+        input_action(input, BACK);
+        screen_mode(0, input->russian);
+    }
+    if (showing_frame) {
+        screen_restore();
+        showing_frame = 0;
+    }
+}
+
+static int studio_pair_lcd(void *ctx, const char *code)
+{
+    if (!lcd || playing) return 0;
+    studio_terminal_screen(ctx);
+    if (code) screen_pair_code(code);
+    else {
+        screen_mode(0, ((struct input_state *)ctx)->russian);
+        screen_restore();
+        screen_flush(studio.term->line, studio.term->length);
+    }
+    return 1;
+}
+
+static int studio_show_lcd(void *ctx, const char *text)
+{
+    if (!lcd || playing) return 0;
+    studio_terminal_screen(ctx);
+    screen_output("\n");
+    screen_output(text);
+    screen_output("\n");
+    /* This returns only after the row writer finishes the software SPI transfer. */
+    screen_flush(studio.term->line, studio.term->length);
+    return 1;
+}
+
+static void studio_notice(void *ctx, const char *text)
+{
+    (void)ctx;
+    output("\r\nERR ");
+    output(text);
+    output("\r\n");
+    if (lcd && !playing && studio.rosp.pairing != ROSP_WAIT_KEY)
+        screen_flush(studio.term->line, studio.term->length);
+}
+
+static uint32_t studio_clock(void)
+{
+    static uint32_t prev, ms, fraction;
+    uint32_t now = cpu_cycles(), delta = now - prev;
+    uint32_t per_ms = hz >= 1000 ? hz / 1000 : 240000;
+    prev = now;
+    ms += delta / per_ms;
+    fraction += delta % per_ms;
+    if (fraction >= per_ms) { fraction -= per_ms; ++ms; }
+    return ms;
+}
+#endif
+
 static void second(void)
 {
     uint32_t last = 0;
@@ -289,11 +501,16 @@ static void second(void)
     static struct input_state input;
     int redraw = 0;
     term.write = output;
-    term.prompt = console->write_text;
+    term.prompt = usb_text;
     term.color = screen_color;
     term.info = info;
     term.shutdown = shutdown;
+#ifdef RESPECT_STUDIO_S01
+    studio_init(&studio, &term, (struct rosp_io){.ctx = &input, .pair = studio_pair_lcd,
+                .show = studio_show_lcd, .notice = studio_notice});
+#else
     term.package = package;
+#endif
     term.calculate = calculate;
     term.game = game_line;
     vm_init();
@@ -323,6 +540,10 @@ static void second(void)
     for (;;) {
         ++counts[1];
         if (samples == 2) {
+#ifdef RESPECT_STUDIO_S01
+            studio_tick(&studio, studio_clock());
+            studio_pump(&studio, console->write_packet);
+#endif
             if (playing && switches - last_move >= 32) {
                 last_move = switches;
                 game_event(2, 0);
@@ -333,6 +554,16 @@ static void second(void)
                 showing_frame = 0;
                 enum action event = events[tail % 8];
                 ++tail;
+#ifdef RESPECT_STUDIO_S01
+                if (studio.rosp.pairing == ROSP_WAIT_KEY) continue;
+#endif
+#ifndef RESPECT_STUDIO_S01
+                if (running_app) {
+                    if (event == BACK) leave_app(studio_close());
+                    else if (event == MENU) app_key(' ');
+                    else if (event == LAYOUT) app_key('r');
+                } else
+#endif
                 if (!playing) {
 #ifdef RESPECT_STORAGE
                     if (!storage_menu_action(&input, event)) {
@@ -347,14 +578,39 @@ static void second(void)
                 else if (event == BACK) leave_game();
                 else game_event(3, event == MENU ? 'a' : 'd');
             } else {
+#ifdef RESPECT_STUDIO_S01
+                int c = cardkb2_poll_key(&keyboard, cpu_cycles, cardkb2_read,
+                                         &switches, cardkb2_bus_clear);
+                enum studio_source source = c ? STUDIO_CARD : STUDIO_USB;
+                if (!c) {
+                    c = console->read_byte();
+                    if (c >= 0 && rosp_usb(&studio.rosp, c, studio.now)) continue;
+                    if (cardkb2_poll_probe(&keyboard, c, usb_text)) continue;
+                }
+#elif !defined(RESPECT_STORAGE) && !defined(RESPECT_STORAGE_WRITE)
+                int usb = 1;
 #ifdef KERNEL
+                int c = cardkb2_poll_input_source(&keyboard, cpu_cycles, cardkb2_read,
+                                                  console->read_byte, console->write_text, &usb);
+#else
+                int c = console->read_byte();
+#endif
+                if (c >= 0 && usb && studio_ram_usb(&term, &input, c)) continue;
+#elif defined(KERNEL)
                 int c = cardkb2_poll_input(&keyboard, cpu_cycles, cardkb2_read,
                                            console->read_byte, console->write_text);
 #else
                 int c = console->read_byte();
 #endif
                 if (c < 0) {
-                    if (redraw && !showing_frame && !playing) screen_flush(term.line, term.length);
+#ifdef RESPECT_STUDIO_S01
+                    if (studio.rosp.pairing == ROSP_WAIT_KEY) continue;
+#endif
+                    if (redraw && !showing_frame && !playing
+#ifndef RESPECT_STUDIO_S01
+                        && !running_app
+#endif
+                        ) screen_flush(term.line, term.length);
                     redraw = 0;
                     continue;
                 }
@@ -362,8 +618,13 @@ static void second(void)
                     screen_restore();
                     showing_frame = 0;
                 }
-                if (playing) terminal_feed(&term, c);
+#ifdef RESPECT_STUDIO_S01
+                studio_key(&studio, &input, source, c, playing);
+#else
+                if (running_app) app_key(c);
+                else if (playing) terminal_feed(&term, c);
                 else input_byte(&input, &term, c);
+#endif
             }
             if (lcd && (menu != input.menu || ru != input.russian))
                 screen_mode(input.menu, input.russian);
@@ -381,7 +642,7 @@ static void second(void)
                     screen_output("RespectOS ready. Type help.\n");
                     screen_flush(term.line, 0);
                 }
-                console->write_text("> ");
+                usb_text("> ");
             }
         }
     }

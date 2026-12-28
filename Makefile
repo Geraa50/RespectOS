@@ -2,6 +2,7 @@ CROSS ?= $(HOME)/.platformio/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s
 ESPTOOL ?= uv run --no-project --with esptool==4.9.0 esptool.py --chip esp32s3
 WARN = -Wall -Wextra -Werror
 LINK = $(CROSS)gcc $(WARN) -Os -I. -mabi=call0 -ffreestanding -nostdlib -fno-builtin -Wl,-Map,$@.map -T $<
+STUDIO_S01 ?= 0
 
 .PHONY: all test-image ram ram-t02 test-t02 test-heap test-store test-storage test-xtensa-storage check-layout
 all: build/respect.bin
@@ -36,12 +37,43 @@ check-layout: build/respect.bin
 	$(ESPTOOL) image_info --version 2 build/respect.bin
 
 .PHONY: test-t01-host
+ifeq ($(STUDIO_S01),1)
+build/respect-flash.bin test-t01-host build/boot-cardkb2.elf build/cardkb2.bin ram-cardkb2: FORCE
+	@$(error STUDIO_S01=1 is RAM-only; $@ is not available)
+else
 build/respect-flash.bin: build/boot.elf
 	$(ESPTOOL) elf2image --flash_size 8MB --flash_mode dio --flash_freq 40m -o $@ $<
 
 test-t01-host: build/respect-flash.bin test-image
 	$(CC) $(WARN) -std=c11 -I. tests/boot_layout.c -o build/boot-layout
 	python3 -m tests.flash_image $(CROSS)nm
+endif
+
+ROSP_C = kernel/rosp.c kernel/studio_s01.c
+ROSP_H = sdk/rosp.h kernel/rosp.h kernel/studio_s01.h
+ifeq ($(STUDIO_S01),1)
+ifneq ($(strip $(STORAGE_OFFSET)),)
+$(error STUDIO_S01=1 requires an empty STORAGE_OFFSET)
+endif
+ifneq ($(filter-out 0,$(strip $(STORAGE_WRITE))),)
+$(error STUDIO_S01=1 forbids STORAGE_WRITE)
+endif
+STUDIO_FLAGS = -DRESPECT_STUDIO_S01
+STUDIO_KERNEL = $(ROSP_C) $(ROSP_H)
+else ifneq ($(STUDIO_S01),0)
+$(error STUDIO_S01 must be 0 or 1)
+endif
+
+.PHONY: test-rosp rosp-host
+ROSP_HOST_FLAGS = $(WARN) -std=c11 -I. -DRESPECT_STUDIO_S01
+ROSP_HOST_DEPS = $(ROSP_C) $(ROSP_H) shell/terminal.c shell/terminal.h shell/input.c shell/input.h Makefile
+build/test-rosp: tests/rosp.c $(ROSP_HOST_DEPS) kernel/cardkb2_poll.h hal/cardkb2.h | build
+	$(CC) $(ROSP_HOST_FLAGS) $(filter %.c,$^) -o $@
+build/rosp-host: tests/rosp_host.c $(ROSP_HOST_DEPS) | build
+	$(CC) $(ROSP_HOST_FLAGS) $(filter %.c,$^) -o $@
+test-rosp: build/test-rosp build/rosp-host
+	build/test-rosp
+rosp-host: build/rosp-host
 
 KERNEL = kernel/main.c kernel/heap.c kernel/heap.h tests/heap_probe.c hal/context.h hal/early.h shell/terminal.c shell/terminal.h shell/input.c shell/input.h graphics/console.c graphics/console.h graphics/grid.c graphics/grid.h hal/display.h
 KERNEL_BOARD = hal/cardkb2.h drivers/sticks3/cardkb2.c kernel/cardkb2_poll.h
@@ -59,15 +91,15 @@ endif
 STORAGE_FLAGS += -DRESPECT_STORAGE_WRITE
 endif
 build/storage-config: FORCE | build
-	@printf '%s\n' '$(STORAGE_FLAGS)' > $@.tmp
+	@printf '%s\n' '$(STORAGE_FLAGS) $(STUDIO_FLAGS)' > $@.tmp
 	@cmp -s $@.tmp $@ || mv $@.tmp $@
 	@rm -f $@.tmp
 FORCE:
 .PHONY: FORCE
 build/kernel.elf: build/storage-config
 build/kernel.elf: sdk/examples/calc.json sdk/examples/snake.json
-build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/clock.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) $(KERNEL_BOARD) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
-	$(LINK) -DKERNEL -DMAIN=kernel_main $(STORAGE_FLAGS) -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
+build/kernel.elf: arch/xtensa/kernel.ld arch/xtensa/start.S arch/xtensa/tick.S arch/xtensa/context.c arch/xtensa/clock.c arch/xtensa/frame.h arch/xtensa/int64.c $(KERNEL) $(KERNEL_BOARD) $(STUDIO_KERNEL) build/vm.o runtime/port.c runtime/package.c runtime/package.h runtime/profile.S sdk/examples/probe.json | build hash
+	$(LINK) -DKERNEL -DMAIN=kernel_main $(STORAGE_FLAGS) $(STUDIO_FLAGS) -Wl,--gc-sections -Ibuild/hash $(filter %.c %.S %.o,$^) build/hash/sha256.c -o $@
 
 build/kernel.rsk: build/kernel.elf tools/pack_kernel.py
 	$(CROSS)objcopy -O binary -j .text -j .rodata $< build/kernel.bin
@@ -88,7 +120,7 @@ build/cardkb2-power-config: FORCE | build
 	@rm -f $@.tmp
 
 build/boot.elf: $(BOOT_DEPS) build/cardkb2-power-config
-	$(LINK) -DMAIN=boot_main $(CARDKB2_POWER_FLAG) $(filter %.c %.S,$^) -o $@
+	$(LINK) -DMAIN=boot_main $(CARDKB2_POWER_FLAG) $(STUDIO_FLAGS) $(filter %.c %.S,$^) -o $@
 build/kernel.elf: arch/xtensa/watchdog.h
 
 build/respect.bin: build/boot.elf
@@ -100,11 +132,13 @@ $(error CardKB2 diagnostics require an empty STORAGE_OFFSET)
 endif
 endif
 
+ifneq ($(STUDIO_S01),1)
 build/boot-cardkb2.elf: $(BOOT_DEPS)
 	$(LINK) -DMAIN=boot_main -DCARDKB2_DIAG $(filter %.c %.S,$^) -o $@
 
 build/cardkb2.bin: build/boot-cardkb2.elf
 	$(ESPTOOL) elf2image --flash_size 8MB --flash_mode dio --flash_freq 40m -o $@ $<
+endif
 
 test-image: build/kernel.rsk
 	$(CC) $(WARN) -std=c11 -shared -fPIC bootloader/image.c -o build/image.so
@@ -115,17 +149,25 @@ ram: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT)
 
 .PHONY: ram-cardkb2
+ifneq ($(STUDIO_S01),1)
 ram-cardkb2: build/cardkb2.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --cardkb2 --t02 --heap --lcd
+endif
 
-.PHONY: ram-heap ram-lcd ram-shell test-lcd test-shell
+.PHONY: ram-heap ram-lcd ram-shell test-lcd test-shell test-cardkb2-bus
 ram-heap: RAM_FLAGS = --heap
 ram-lcd: RAM_FLAGS = --heap --lcd
 ram-shell: RAM_FLAGS = --heap --lcd --shell
 ram-t02 ram-heap ram-lcd ram-shell: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python tools/ram.py $(PORT) --t02 $(RAM_FLAGS)
 
-test-shell: | build
+test-cardkb2-bus: | build
+	$(CC) $(WARN) -std=c11 -I. tests/cardkb2_bus.c -o build/test-cardkb2-bus
+	build/test-cardkb2-bus
+	$(CC) $(ROSP_HOST_FLAGS) tests/cardkb2_bus.c shell/input.c shell/terminal.c -o build/test-cardkb2-bus-s01
+	build/test-cardkb2-bus-s01
+
+test-shell: test-cardkb2-bus | build
 	$(CC) $(WARN) -std=c11 -I. shell/terminal.c tests/terminal.c -o build/test-shell
 	build/test-shell
 	$(CC) $(WARN) -std=c11 -I. shell/input.c shell/terminal.c tests/input.c -o build/test-input
@@ -149,17 +191,28 @@ test-t02: build/respect.bin
 	uv run --no-project --with esptool==4.9.0 python -m tests.tick
 
 WASM = uv run --no-project --with wasmtime==30.0.0 python
-build/probe.wasm: sdk/examples/probe.c sdk/respect.h | build
+build/probe.wasm: sdk/examples/probe.c sdk/respect.h sdk/studio.h | build
 	uv run --no-project --with ziglang==0.13.0 python -m ziglang cc -target wasm32-freestanding -Oz -nostdlib -Isdk $(WARN) -Wl,--no-entry,--export=app_start,--export=app_event,--export=app_stop,--max-memory=0x40000,-z,stack-size=8192 $< -o $@
 
 build/probe.hype: build/probe.wasm tools/hype.py sdk/examples/probe.json
 	$(WASM) -m tools.hype sdk/examples/probe.json $< $@
 
-build/snake.wasm: sdk/examples/snake.c sdk/respect.h | build
+build/snake.wasm: sdk/examples/snake.c sdk/respect.h sdk/studio.h | build
 	uv run --no-project --with ziglang==0.13.0 python -m ziglang cc -target wasm32-freestanding -Oz -nostdlib -Isdk $(WARN) -Wl,--no-entry,--export=app_start,--export=app_event,--export=app_stop,--max-memory=0x10000,-z,stack-size=8192 $< -o $@
 
 build/snake.hype: build/snake.wasm tools/hype.py sdk/examples/snake.json
 	$(WASM) -m tools.hype sdk/examples/snake.json $< $@
+
+STUDIO_WASM_CC ?= uv run --no-project --with ziglang==0.13.0 python -m ziglang cc
+build/studio-sdk/respect.h: sdk/studio.h | build
+	mkdir -p "$(@D)"
+	cp $< $@
+
+build/counter.wasm: sdk/examples/counter.c build/studio-sdk/respect.h Makefile
+	$(STUDIO_WASM_CC) -target wasm32-freestanding -Oz -nostdlib -Ibuild/studio-sdk $(WARN) -Wl,--no-entry,--export=app_start,--export=app_event,--export=app_stop,--max-memory=0x10000,-z,stack-size=8192 $< -o $@
+
+build/counter.hype: build/counter.wasm tools/hype.py
+	$(WASM) -m tools.hype --studio-id counter $< $@
 
 .PHONY: test-app
 test-app: build/probe.hype
@@ -180,7 +233,7 @@ test-vm: wasm3 build/probe.wasm build/snake.hype
 	build/test-vm build/probe.wasm
 
 build/vm.o: runtime/vm.c runtime/vm.h Makefile | wasm3
-	$(CROSS)gcc -Os -I. -mabi=call0 -ffreestanding -fno-builtin -nostdlib -r -DM3_THREAD_LOCAL= -DM3_HAS_THREAD_LOCAL=0 $(M3_FLAGS) $(M3_SRC) runtime/vm.c -Wl,--gc-sections,-u,vm_run,-u,vm_play,-u,vm_step -o $@
+	$(CROSS)gcc -Os -I. -mabi=call0 -ffreestanding -fno-builtin -nostdlib -r -DM3_THREAD_LOCAL= -DM3_HAS_THREAD_LOCAL=0 $(M3_FLAGS) $(M3_SRC) runtime/vm.c -Wl,--gc-sections,-u,vm_run,-u,vm_play,-u,vm_step,-u,vm_studio -o $@
 
 HASH_REV = cfbde48414baacf51fc7c74f275190881f037d32
 .PHONY: hash
@@ -188,6 +241,14 @@ hash: | build
 	test -d build/hash || (git init build/hash && git -C build/hash fetch --depth 1 https://github.com/B-Con/crypto-algorithms.git $(HASH_REV) && git -C build/hash checkout --detach FETCH_HEAD)
 	test "$$(git -C build/hash rev-parse HEAD)" = $(HASH_REV)
 	git -C build/hash diff --quiet HEAD -- sha256.c sha256.h
+
+.PHONY: test-s02
+build/test-s02: tests/s02.c runtime/vm.c runtime/vm.h runtime/package.c runtime/package.h runtime/profile.S runtime/port.c kernel/heap.c kernel/heap.h sdk/examples/probe.json sdk/examples/calc.json sdk/examples/snake.json Makefile | wasm3 hash
+	$(CC) -Os -I. -Ibuild/hash $(M3_FLAGS) -ffreestanding -fno-builtin -Dcalloc=vm_calloc -Drealloc=vm_realloc -Dfree=vm_free $(M3_SRC) $(filter %.c %.S,$^) build/hash/sha256.c -Wl,--gc-sections,-z,noexecstack -o $@
+
+test-s02: build/test-s02 build/counter.hype
+	$(WASM) -m tests.s02
+	$(if $(S02_PACKAGE),build/test-s02 check "$(S02_PACKAGE)",:)
 
 .PHONY: send-probe check-snake check-vmem test-session
 test-session: build/snake.hype
@@ -218,3 +279,5 @@ demo:
 
 server:
 	uv run --no-project --with llama-cpp-python==0.3.38 --index https://abetlen.github.io/llama-cpp-python/whl/cpu --with ziglang==0.13.0 --with wasmtime==30.0.0 --with fastapi --with uvicorn python -m server.api
+
+-include server/studio.mk

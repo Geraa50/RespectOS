@@ -52,7 +52,8 @@ def shell_test(stream):
     request('/info 3', heap)
     request('info 4', b'ERR info: 1-3')
     for prefix in ('', '/'):
-        request(prefix + 'help', b'help clear echo info add color\r\nreboot halt')
+        request(prefix + 'help', (rb'help clear echo info add color\r\nreboot halt'
+                                  rb'\r\n/studio-apps \| /run <id>'))
         request(prefix + 'clear', re.escape(b'\x1b[2J\x1b[H'))
         request(prefix + 'echo RespectOS', b'RespectOS')
         for arg in (' 0', ' 10', ' 15'):

@@ -1,4 +1,4 @@
-"""Host-side HYPE 1.0 subset for foreground graphics probes."""
+"""Host-side HYPE 1.0 packer for foreground Wasm apps."""
 import hashlib
 import json
 from pathlib import Path
@@ -12,7 +12,19 @@ HEADER = struct.Struct('<4sBBHIII')
 PROFILE = dict(sdk_version='0.1', runtime='wasm32', entry='app_start',
                permissions=[], background=False, commands=[], assets=[])
 IMPORTS = {'os_clear': (1, 1), 'os_present': (0, 1)}
+STUDIO_IMPORTS = dict(IMPORTS, os_text=(3, 1), os_number=(2, 1))
 EXPORTS = {'app_start': (0, 1), 'app_event': (2, 1), 'app_stop': (0, 0)}
+RESERVED = {'probe', 'calc', 'snake'}
+
+
+def studio_manifest(app_id):
+    if (not isinstance(app_id, str) or not re.fullmatch('[a-z][a-z0-9_]{0,47}', app_id)
+            or app_id in RESERVED):
+        raise ValueError('invalid SDK 0.3 ID')
+    return json.dumps(dict(id=app_id, name=app_id, version='0.1.0', sdk_version='0.3',
+                           runtime='wasm32', entry='app_start', permissions=[], background=False,
+                           commands=[], assets=[], memory_limit_kib=64),
+                      separators=(',', ':')).encode()
 
 
 def unique(pairs):
@@ -30,18 +42,61 @@ def signature(func, name, catalog):
         raise ValueError(f'wrong ABI: {name}')
 
 
-def check_module(code, kib, grid=False):
+def leb32(code, pos):
+    value = shift = 0
+    while True:
+        byte = code[pos]
+        pos += 1
+        value |= (byte & 127) << shift
+        shift += 7
+        if byte < 128:
+            return value, pos
+
+
+def studio_sections(code, imports):
+    # Called after Wasmtime validates the section encodings and their lengths.
+    pos = 8
+    while pos < len(code):
+        section = code[pos]
+        size, pos = leb32(code, pos + 1)
+        end = pos + size
+        if section not in {0, 1, 2, 3, 5, 6, 7, 10, 11, 12}:
+            raise ValueError('unsupported SDK 0.3 Wasm section')
+        if section == 5:
+            values = []
+            while pos < end:
+                value, pos = leb32(code, pos)
+                values.append(value)
+            if values not in ([1, 1, 0, 1], [1, 1, 1, 1]):
+                raise ValueError('expected one bounded wasm32 memory')
+        elif section == 7:
+            count, pos = leb32(code, pos)
+            for _ in range(count):
+                length, pos = leb32(code, pos)
+                kind = code[pos + length]
+                index, pos = leb32(code, pos + length + 1)
+                if kind == 0 and index < imports:
+                    raise ValueError('lifecycle must be defined by the app')
+        pos = end
+
+
+def check_module(code, kib, grid=False, studio=False):
     if not code.startswith(b'\0asm\x01\0\0\0'):
         raise ValueError('expected binary wasm32')
     module = w.Module(w.Engine(), code)
+    catalog = {'os_grid': (1, 1)} if grid else STUDIO_IMPORTS if studio else IMPORTS
     seen = set()
     for item in module.imports:
         if item.module != 'respect' or item.name in seen:
             raise ValueError(f'invalid import: {item.module}.{item.name}')
-        signature(item.type, item.name, {'os_grid': (1, 1)} if grid else IMPORTS)
+        signature(item.type, item.name, catalog)
         seen.add(item.name)
     if grid and seen != {'os_grid'}:
         raise ValueError('missing os_grid')
+    if studio and not IMPORTS.keys() <= seen:
+        raise ValueError('SDK 0.3 requires os_clear and os_present')
+    if studio:
+        studio_sections(code, len(seen))
     exports = {item.name: item.type for item in module.exports}
     if exports.keys() != EXPORTS.keys() | {'memory'}:
         raise ValueError('invalid exports')
@@ -60,6 +115,13 @@ def validate(raw, code):
     fields = PROFILE.keys() | {'id', 'name', 'version', 'memory_limit_kib'}
     if not isinstance(meta, dict) or meta.keys() != fields:
         raise ValueError('invalid manifest fields')
+    if meta['sdk_version'] == '0.3':
+        if raw != studio_manifest(meta['id']):
+            raise ValueError('noncanonical SDK 0.3 manifest')
+        if 52 + len(raw) + len(code) > 4096:
+            raise ValueError('SDK 0.3 package exceeds 4096 bytes')
+        check_module(code, 64, studio=True)
+        return meta
     grid = meta['id'] == 'snake'
     profile = dict(PROFILE, sdk_version='0.2') if grid else PROFILE
     for key, value in profile.items():
@@ -107,5 +169,10 @@ def unpack(blob):
 
 
 if __name__ == '__main__':
-    manifest, program, output = map(Path, sys.argv[1:])
-    output.write_bytes(pack(manifest.read_bytes(), program.read_bytes()))
+    if len(sys.argv) == 5 and sys.argv[1] == '--studio-id':
+        raw = studio_manifest(sys.argv[2])
+        program, output = map(Path, sys.argv[3:])
+    else:
+        manifest, program, output = map(Path, sys.argv[1:])
+        raw = manifest.read_bytes()
+    output.write_bytes(pack(raw, program.read_bytes()))

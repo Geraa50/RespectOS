@@ -99,10 +99,12 @@ static void execute(struct terminal *t)
     if (equal(cmd, "echo")) t->write(args);
     else if (equal(cmd, "add")) arithmetic(t, args, 0);
     else if (slash && equal(cmd, "calc")) arithmetic(t, args, 1);
+#ifndef RESPECT_STUDIO_S01
     else if (slash && equal(cmd, "ai") && *spaces(args)) {
         t->write("AI ");
         t->write(spaces(args));
     }
+#endif
     else if (equal(cmd, "color")) {
         int32_t index;
         if (!number(&args, &index) || *args || index < 0 || index > 15 || !t->color)
@@ -112,7 +114,14 @@ static void execute(struct terminal *t)
             t->write("OK");
         }
     }
-    else if (equal(cmd, "help")) t->write("help clear echo info add color\r\nreboot halt");
+    else if (equal(cmd, "help")) {
+        t->write("help clear echo info add color\r\nreboot halt");
+#ifdef RESPECT_STUDIO_S01
+        t->write("\r\n/mode local | /mode ai | /ai <text> (CardKB2)");
+#else
+        if (t->package) t->write("\r\n/studio-apps | /run <id>");
+#endif
+    }
     else if (equal(cmd, "reboot") || equal(cmd, "halt")) {
         if (*spaces(args) || !t->shutdown) t->write("ERR command");
         else t->shutdown(equal(cmd, "reboot"));
@@ -132,6 +141,9 @@ static void execute(struct terminal *t)
         t->package(cmd, args);
         if (equal(cmd, "rollback")) active_version(t, args);
     }
+#ifdef RESPECT_STUDIO_S01
+    else if (t->studio && t->studio(t->studio_ctx, cmd, args, slash)) return;
+#endif
     else if (slash) t->write("ERR command");
     else if (*cmd) t->write("Offline: server unavailable");
 }
@@ -156,13 +168,18 @@ void terminal_feed(struct terminal *t, uint8_t c)
     t->cr = c == '\r';
     if (skip) return;
     if (c == '\r' || c == '\n') {
+        int game = TERMINAL_GAME_UNHANDLED;
         t->line[t->length] = 0;
         if (t->rejected || !valid_utf8((const uint8_t *)t->line)) t->write("ERR input");
-        else if (!t->game || !t->game(t->line)) {
-            if (t->submitted) t->submitted(t->line);
-            execute(t);
+        else {
+            if (t->game) game = t->game(t->line);
+            if (game == TERMINAL_GAME_UNHANDLED) {
+                if (t->submitted) t->submitted(t->line);
+                execute(t);
+            }
         }
         t->length = t->rejected = 0;
+        if (game == TERMINAL_GAME_STARTED) return;
         t->write("\r\n");
         if (t->prompt) t->prompt("> ");
         else t->write("> ");

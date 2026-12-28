@@ -16,6 +16,16 @@ int early_getc(void)
     return ep[1] & 4 ? (int)(ep[0] & 255) : -1;
 }
 
+#ifdef RESPECT_STUDIO_S01
+unsigned early_usb_packet(const char *data, unsigned length)
+{
+    if (!length || length > 63 || !(ep[1] & 2)) return 0;
+    for (unsigned i = 0; i < length; ++i) ep[0] = (uint8_t)data[i];
+    ep[1] = 1;
+    return length;
+}
+#endif
+
 void early_puts(const char *text)
 {
     while (*text) {
