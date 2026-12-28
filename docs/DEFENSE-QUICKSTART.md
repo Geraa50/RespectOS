@@ -1,4 +1,385 @@
-# Быстрый сценарий защиты RespectOS
+# Сдача RespectOS · полная инструкция от терминала до StickS3
+
+**Выбери маршрут. Не выполняй весь документ подряд.** Сценарий S04 работает в RAM. Сброс стирает загруженное ядро и приложения. В этой инструкции не нужны прошивка, запись банков, изменение eFuse, Secure Boot или Flash Encryption.
+
+| Что сейчас на экране | С чего начать |
+|---|---|
+| DICE уже работает | [Показ за 2 минуты](#show). Никаких команд на ПК. |
+| Терминал RespectOS после выхода из DICE | [Команды на устройстве](#terminal). Если есть `dice 598`, введи `/run dice`. |
+| Ноутбук подготовлен, плату сбрасывали | [1](#start) → [3](#check) → [4](#boot) → [5](#restore). Это самый короткий путь без сети. |
+| Нужно показать создание новой программы | [1](#start) → [2](#prepare) при необходимости → [3](#check) → [4](#boot) только если нет S04 → [6–9](#studio). |
+| Чистый ПК | Начни с 1 и 2 заранее с интернетом. Архив DICE переносится отдельно. |
+
+Обычные блоки `bash` вводи на ноутбуке (Ubuntu, Bash), команды с `/` в разделе 9 — на StickS3. Останавливайся при любой неожиданной ошибке. Не показывай ключ API на проекторе.
+
+<a id="start"></a>
+
+## 1. Открыть терминал и найти проект
+
+Нажми **Ctrl+Alt+T**. Вставка — **Ctrl+Shift+V**. На этом ноутбуке репозиторий уже есть. Выполни в каждом новом терминале:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME/Desktop/RespectOS/RespectOS" && pwd && git status -sb
+git log -1 --oneline
+PORT=/dev/ttyACM0
+ARCHIVE="$HOME/.local/state/respectos/studio-apps"
+APP="$ARCHIVE/b6473fa9-bb29-4a9c-bdec-869414507b2b"
+DICE_SHA=8d4e6c57fd06f94a77bff32e159ddd2f61bf261c3ccf8a321bc5764aa2762018
+```
+
+Ожидаемый каталог заканчивается на `RespectOS/RespectOS`. Если `cd` не удался, остановись. На другом ПК сначала перенеси актуальную локальную версию: коммиты могут ещё отсутствовать на удалённом сервере. На исходном ПК можно подготовить два файла для переноса вне Git:
+
+```bash
+git bundle create "$HOME/respectos.bundle" main
+git bundle verify "$HOME/respectos.bundle"
+tar -C "$ARCHIVE" -czf "$HOME/dice-demo.tar.gz" "${APP##*/}"
+```
+
+Файлы перенеси приватно в домашний каталог нового ПК. Только на новом ПК с пустым целевым каталогом:
+
+```bash
+mkdir -p "$HOME/Desktop/RespectOS"
+git clone -b main "$HOME/respectos.bundle" "$HOME/Desktop/RespectOS/RespectOS"
+mkdir -p -m 700 "$HOME/.local/state/respectos/studio-apps"
+tar -xzkf "$HOME/dice-demo.tar.gz" -C "$HOME/.local/state/respectos/studio-apps"
+```
+
+Повтори первый блок. Без `dice-demo.tar.gz` можно создать другое приложение, но точный пакет с защиты из Git не восстановить.
+
+<a id="prepare"></a>
+
+## 2. Подготовить зависимости один раз, до сдачи
+
+### 2.1. Что уже установлено
+
+```bash
+for tool in git make gcc awk python3 uv curl sha256sum lsusb fuser ss; do
+  command -v "$tool" || printf 'Не найдено: %s\n' "$tool"
+done
+python3 --version
+id -nG
+"$HOME/.platformio/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s3-elf-gcc" --version
+```
+
+На исходном ПК есть Python 3.12, `uv`, Xtensa GCC и доступ к `dialout`. На чистой Ubuntu нужны стандартные пакеты `git build-essential python3 python3-venv curl usbutils psmisc iproute2` и доступ к USB. Если их нет, попроси администратора подготовить ПК и войди заново после выдачи прав. Не меняй права на все USB-устройства. Если нет `uv` или кросс-компилятора, установи недостающее в домашний каталог:
+
+```bash
+# Только если нет uv:
+python3 -m venv "$HOME/.venvs/respect-tools"
+"$HOME/.venvs/respect-tools/bin/python" -m pip install uv
+export PATH="$HOME/.venvs/respect-tools/bin:$PATH"
+uv --version
+```
+
+При такой установке повторяй `export PATH="$HOME/.venvs/respect-tools/bin:$PATH"` в новых терминалах.
+
+```bash
+# Только если нет Xtensa GCC:
+uv run --no-project --with platformio pio pkg install --global \
+  --tool 'espressif/toolchain-xtensa-esp32s3@12.2.0+20230208'
+"$HOME/.platformio/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s3-elf-gcc" --version
+```
+
+### 2.2. Подготовить кэш ядра и тестов
+
+```bash
+unset UV_OFFLINE
+make wasm3 hash
+uv run --no-project --with esptool==4.9.0 python -m esptool version
+uv run --no-project --with ziglang==0.13.0 python -m ziglang version
+uv run --no-project --with wasmtime==30.0.0 python -c 'import wasmtime'
+uv run --no-project --with wasmtime==30.0.0 --with pyserial==3.5 \
+  python -B -c 'from server.device import install; import serial; print("RAM client OK")'
+```
+
+`make wasm3 hash` получает две зависимости из Git по закреплённым ревизиям. Не удаляй `build/wasm3`, `build/hash` или кэш `uv`: `UV_OFFLINE=1` ограничивает только uv, не Git. **Для восстановления архивного DICE больше ничего ставить не нужно** — переходи к разделу 3.
+
+### 2.3. Только для браузера и новых сборок
+
+```bash
+uv run --no-project --with fastapi --with uvicorn --with httpx --with websockets \
+  --with ziglang==0.13.0 --with wasmtime==30.0.0 --with pyserial==3.5 \
+  python -B -c 'import fastapi, uvicorn, httpx, websockets, ziglang, wasmtime, serial; print("Studio OK")'
+```
+
+Для Studio нужен Node.js 22.13+ ветки 22 или 24+. На ноутбуке владельца `npm` не в PATH, но Node и `studio/node_modules` уже есть. Сначала проверь:
+
+```bash
+export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH"
+node --version
+test -f studio/node_modules/vite/bin/vite.js && echo 'Vite найден'
+```
+
+Если нет Node или зависимостей, на чистом ПК установи Node 24 с npm (например, через уже установленный `nvm`), затем из корня проекта:
+
+```bash
+# Только при наличии nvm и отсутствии подходящего Node:
+nvm install 24
+nvm use 24
+node --version && npm --version
+# Только для новой установки: npm ci пересоздаёт node_modules.
+npm --prefix studio ci --no-audit --no-fund
+```
+
+Для компиляции нового C, в том числе тестового `counter.c`, нужен работающий Docker с доступом текущего пользователя. Просмотр и установка архивного HYPE Docker не используют.
+
+```bash
+docker version
+IMAGE='busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028'
+docker image inspect "$IMAGE" --format '{{.Id}}' || docker pull "$IMAGE"
+docker image inspect "$IMAGE" --format '{{.RepoDigests}}'
+```
+
+Сборщик не скачивает образ сам. При недоступном Docker переходи к архивному показу, не запускай сгенерированный C нативно на ноутбуке.
+
+<a id="check"></a>
+
+## 3. Репетиция на ПК без USB
+
+Из корня проекта после раздела 1. До подключения к плате убедись, что есть всё для восстановления. Для новой генерации без архива пропусти только первый блок.
+
+```bash
+ls -lh "$APP"/{record.json,app.c,app.wasm,app.hype}
+printf '%s  %s\n' "$DICE_SHA" "$APP/app.hype" | sha256sum -c -
+wc -c "$APP/app.wasm" "$APP/app.hype"
+python3 -m json.tool "$APP/record.json"
+less "$APP/app.c"
+```
+
+Из `less` выход по `q`. Нужны `OK`, 598 и 838 байт. Если хеш отличается, **не устанавливай этот файл**.
+
+```bash
+UV_OFFLINE=1 make -j2 CARDKB2_POWER=1 STUDIO_S01=0 STORAGE_WRITE=0 STORAGE_OFFSET= \
+  all test-image test-t02 test-shell test-lcd test-vm test-s02
+sha256sum build/respect.bin
+```
+
+Эталон проверенного ядра: `92c7a45cb39828d666db6fd63b40b872168393047024ebcdd1fb9dc7084f4351`. При отличии не выдавай новую сборку за испытанную: проверь версию исходников, профиль и компилятор до загрузки.
+
+```bash
+build/test-s02 dice "$APP/app.hype"
+```
+
+Ожидается `OK SDK 0.3 dice: DICE, 100 rolls, all 6 faces/colors, counter reset, stop`. Это резервная демонстрация Wasm3 на ПК. Если DICE уже на плате — [переходи к показу](#show).
+
+<a id="boot"></a>
+
+## 4. Загрузить ядро в RAM, только если нужный сеанс потерян
+
+**Этот раздел сбрасывает плату.** Для работающего S04 его пропусти. Для новой установки в работающем S04 выйди в пустую EN-строку клавишей `q` или удержанием A. Не подключай второе питание. Используй USB-кабель с данными, CardKB2 — через Grove. Не открывай одновременно miniterm, `make chat` или USB-мост.
+
+```bash
+lsusb -d 303a:1001
+ls -l /dev/serial/by-id/
+STICK='/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_1C:E4:CB:63:A1:6C-if00'
+PORT=$(realpath -e "$STICK")
+printf 'Порт StickS3: %s\n' "$PORT"
+test -c "$PORT" && test -r "$PORT" && test -w "$PORT" && echo 'Доступ к порту есть'
+fuser -v "$PORT"
+```
+
+Ожидается исходный StickS3, обычно `/dev/ttyACM0`. Для свободного порта `fuser` ничего не печатает и может вернуть 1. При PID закрой соответствующий клиент в его терминале. Если путь отсутствует или права не подтверждены — стоп. Не выбирай случайную плату.
+
+**Точка сброса.** Следующая команда переводит StickS3 в ROM для чтения MAC. Не выполнять на живой демонстрации.
+
+```bash
+uv run --offline --no-project --with esptool==4.9.0 python -m esptool \
+  --chip esp32s3 --port "$STICK" --no-stub --after no_reset read_mac
+```
+
+Проверь `ESP32-S3-PICO-1`, ревизию `v0.2`, MAC **`1c:e4:cb:63:a1:6c`** и `Staying in bootloader`. При несовпадении не продолжать. После переподключения проверь путь ещё раз:
+
+```bash
+PORT=$(realpath -e "$STICK") && test -c "$PORT" && \
+  UV_OFFLINE=1 make -s CARDKB2_POWER=1 STUDIO_S01=0 STORAGE_WRITE=0 STORAGE_OFFSET= \
+  ram-shell PORT="$PORT"
+```
+
+Дождись завершения автоматической проверки, не нажимая клавиш. Нужны `RAM boot...`, `RespectOS: kernel entered`, `HEAP`, `LCD: 240x135 sent`, две строки `T02` с растущими числами, ответы `info`, `13` и приглашение `> `. Строки `ERR add`, `ERR color`, `ERR command` внутри самотеста ожидаемы. `Unexpected response`, `Incomplete RAM boot trace` или ошибка `make` — не успех. `ram-shell` завершает проверку и освобождает порт; это не интерактивный терминал.
+
+**Выбери один путь:** раздел 5 — надёжный показ DICE, раздел 6 — показ через браузер. Не устанавливай второй раз поверх работающего приложения.
+
+<a id="restore"></a>
+
+## 5. Восстановить проверенный DICE без браузера, ключа и сети
+
+После разделов 1, 3 и 4 либо в уже работающей свободной оболочке S04. Убедись, что `PORT` указывает на проверенный StickS3. Дождись пустой строки EN, не вводить ничего до завершения.
+
+```bash
+printf 'Пакет: %s\nУстройство: %s\n' "$APP/app.hype" "$PORT"
+printf '%s  %s\n' "$DICE_SHA" "$APP/app.hype" | sha256sum -c - && \
+  uv run --offline --no-project --with wasmtime==30.0.0 --with pyserial==3.5 \
+  python -B -c 'from pathlib import Path; import sys
+from server.device import install
+install(sys.argv[1], Path(sys.argv[2]).read_bytes())
+print("DICE: запуск подтверждён")' "$PORT" "$APP/app.hype"
+```
+
+Клиент проверяет пакет в Wasmtime, запрашивает инвентарь S04, при необходимости передаёт HYPE, сверяет ID, размер и внутреннюю сумму, затем запускает. Успех — сообщение `DICE: запуск подтверждён` и видимый LCD. [Перейти к показу](#show).
+
+<a id="studio"></a>
+
+## 6. Собрать интерфейс и запустить сервер · терминал №1
+
+Старый процесс на 8765 запускался без установки, а прежний `studio/dist` не содержит панели RAM. Для нового показа сначала проверь порт. **Если показываешь только работающий DICE, сервер вообще не меняй.**
+
+```bash
+ss -ltnp 'sport = :8765'
+```
+
+Если видишь `LISTEN`, не запускай второй экземпляр. Для обновления останови **только свой** прежний сервер нажатием **Ctrl+C** в его окне, когда нет активных заданий. Проверь порт ещё раз. Архив останется на диске. Обнови интерфейс из корня проекта (на этом ноутбуке npm не требуется):
+
+```bash
+export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH"
+(
+  cd studio &&
+  node node_modules/typescript/bin/tsc --noEmit &&
+  node node_modules/vite/bin/vite.js build --outDir dist
+)
+test -s studio/dist/index.html && echo 'Интерфейс собран'
+```
+
+Дождись успешного Vite `built`. В том же терминале задай функцию запуска. Она существует только в текущем Bash. Проверь `PORT` после раздела 1 или 4:
+
+```bash
+printf 'Порт установки: %s\n' "$PORT"
+studio_run() {
+  uv run --offline --no-project \
+    --with fastapi --with uvicorn --with httpx --with websockets \
+    --with ziglang==0.13.0 --with wasmtime==30.0.0 --with pyserial==3.5 \
+    python -B -m server.studio "$@"
+}
+studio_run --help
+```
+
+В справке должен быть `--install-port`. **Выбери только один** режим ниже. `--port` не добавляй: это другой протокол, USB-мост S01, а не HTTP-порт.
+
+### 6А. Архив без модели и без ключа
+
+```bash
+studio_run --apps fixture --install-port "$PORT"
+```
+
+В этом режиме можно установить прежний настоящий `dice` из архива. Кнопка «Собрать приложение» соберёт **пример counter.c**, а не новое приложение из описания. Не выдавай её за работающую модель.
+
+### 6Б. Настоящая генерация через сторонний API
+
+Нужен интернет и ключ CheapVibeCode. Вставь блок целиком. Когда терминал попросит ключ, вставь **только значение** и нажми Enter. Символы не отображаются. Не вставляй ключ в исходники, браузер, чат, историю команд или README.
+
+```bash
+(
+  set +x
+  read -rsp 'Ключ CheapVibeCode: ' STUDIO_API_KEY || exit 1
+  printf '\n'
+  test -n "$STUDIO_API_KEY" || exit 1
+  export STUDIO_API_KEY
+  studio_run --apps compatible --install-port "$PORT" \
+    --api-url https://ru.cheapvibecode.ru/v1/chat/completions \
+    --model gpt-6.2-sol --max-jobs 32 --max-output-tokens 16384
+)
+```
+
+Ключ вводится в дочерней оболочке. `--offline` относится к установке зависимостей uv, запрос модели в режиме `compatible` остаётся сетевым и может быть платным. Оба режима слушают `http://127.0.0.1:8765`. Дождись `Uvicorn running` и оставь терминал №1 открытым.
+
+## 7. Проверить API и создать приложение · терминал №2 и браузер
+
+Открой вторую вкладку **Ctrl+Shift+T**. Эти команды не открывают USB и не вызывают модель:
+
+```bash
+BASE=http://127.0.0.1:8765
+curl --noproxy '*' -fsS -H 'X-RespectOS-Studio: 1' "$BASE/studio/apps/config" | python3 -m json.tool
+curl --noproxy '*' -fsS -H 'X-RespectOS-Studio: 1' "$BASE/studio/apps/device" | python3 -m json.tool
+xdg-open "$BASE/"
+```
+
+Проверь `sdk: 0.3`, нужный `backend`, для реальной генерации — модель и `remaining` больше нуля. `enabled: true` означает, что установка включена, а не что USB уже проверен. В `packages` — до 20 пакетов ПК, не содержимое платы. Открывай именно `127.0.0.1`, а не `localhost`.
+
+1. Перейди на **«Приложения»**, а не «Чат S01». Для архивного `dice` пропусти генерацию и переходи к разделу 8.
+2. Для живой генерации в режиме `compatible` укажи новый ID, например `score_demo`. Допустимы 1–48 символов, первая буква `a–z`, далее также цифры и `_`. Имена `calc`, `snake`, `probe` зарезервированы. Не используй `dice` для новой версии поверх проверенной.
+3. В «Описание приложения» вставь, например:
+
+```text
+Создай счётчик очков для RespectOS SDK 0.3. При старте покажи SCORE и 0.
+Пробел увеличивает число на 2, r сбрасывает его в 0. При 10 и выше
+меняй фон на тёмно-зелёный. Покажи подсказки SPACE +2 и R RESET.
+Текст на экране только ASCII. На остальные клавиши ничего не делай.
+```
+
+4. Сверь адрес, модель, лимит. Отметь согласие на отправку описания. Нажми **«Сгенерировать C и собрать приложение»** один раз. После изменения текста или ID согласие нужно дать снова.
+5. Дождись стадий «В очереди» → «Подготовка исходника C» → «Компиляция C → WASM» → «Проверка WASM» → «Упаковка HYPE» → **«Готово»**. Покажи размер, SHA-256 и ссылки «Скачать исходник C», «Скачать пакет HYPE». Это ещё не установка. Новый пример — задание для демонстрации, его поведение заранее не подтверждено.
+
+## 8. Установить из Studio и проверить на плате
+
+1. Плата должна быть в оболочке S04, обычная EN-строка пустая, не игра и не меню. При открытом DICE удерживай A или нажми `q` без Enter. Если нужен только DICE, оставь его открытым. Закрой miniterm.
+2. В «Приложениях» найди **«Запуск приложений в RAM»** → **«Обновить список пакетов»**. Выбери `dice` с хешем из раздела 1 или новую готовую сборку. Сверяй не только имя, но и SHA-256.
+3. Нажми **«Установить в RAM и запустить»**. Сверь `app_id`, `client_id`, SHA-256 в подтверждении. Нажми **«Подтвердить установку и запуск»** один раз. Не нажимай кнопок StickS3 до ответа.
+4. Дождись подтверждения сервера. Проверь физический LCD и управление. Для `score_demo` ожидаются 0 → 2 → 4, после пяти бросков от нуля — 10 и новый фон, B → 0. Для DICE см. [показ](#show). Если результат не совпадает с заданием, не называй его успешным только по статусу `running`.
+
+Для проверки нового пакета **на ПК** по `client_id` из панели в терминале №2:
+
+```bash
+cd "$HOME/Desktop/RespectOS/RespectOS"
+read -rp 'UUID сборки (client_id): ' CID
+if [[ "$CID" =~ ^[0-9a-f-]{36}$ ]]; then
+  DIR="$HOME/.local/state/respectos/studio-apps/$CID"
+  python3 -m json.tool "$DIR/record.json"
+  sha256sum "$DIR/app.hype"
+  wc -c "$DIR/app.wasm" "$DIR/app.hype"
+  UV_OFFLINE=1 make test-s02 S02_PACKAGE="$DIR/app.hype"
+fi
+```
+
+`test-s02` проверяет запуск и пробные события, а не полное соответствие новому заданию. На сдаче надёжнее иметь уже проверенный `dice` в первом слоте. Всего два места по 4096 байт на HYPE. Конфликтующий пакет сервер не заменит.
+
+<a id="terminal"></a>
+
+## 9. Команды на самом StickS3 и завершение
+
+Если приложение открыто, удерживай A или нажми `q` **без Enter**. В оболочке вводи каждую команду отдельно с Enter. На CardKB2 нужна EN-раскладка. Если клавиатуры нет, при свободном порте и без одновременной установки можно использовать терминал ноутбука:
+
+```bash
+uv run --offline --no-project --with wasmtime==30.0.0 --with pyserial==3.5 \
+  python -m serial.tools.miniterm --echo --eol CR "$PORT" 115200
+```
+
+Вводи **в оболочке RespectOS, не в Bash**:
+
+```text
+/help
+/info
+/info 2
+/info 3
+/add 6 7
+/echo RespectOS
+/vmem
+/studio-apps
+```
+
+Покажи модель платы и частоту, два счётчика задач (повтори `/info 2`), память, `13` и список RAM-пакетов. Если там `dice 598`, запусти:
+
+```text
+/run dice
+```
+
+Для нового счётчика вместо этого — `/run score_demo`. В приложении пробел, `r`, `q` без Enter. **Ctrl+]** закрывает miniterm на ПК. Не открывай его одновременно с установщиком. После показа останови только свой сервер в терминале №1 через **Ctrl+C**. Если ключ экспортировался вручную раньше, выполни `unset STUDIO_API_KEY`. Не вводи `/reboot` и `/halt` для выхода из приложения.
+
+## 10. Если что-то пошло не так
+
+| Симптом | Действие |
+|---|---|
+| `uv` не находит зависимости офлайн | Заранее при сети повтори раздел 2 теми же версиями и наборами `--with`. Не очищай кэш перед показом. |
+| `Address already in use` | `ss -ltnp 'sport = :8765'`. Не запускай второй процесс. Останови свой прежний через Ctrl+C. |
+| Нет панели RAM | Проверь свежую сборку `studio/dist`, обнови страницу Ctrl+Shift+R. Если `/device` даёт 404 — нужен новый сервер. |
+| `INSTALL_DISABLED` или `enabled: false` | Запусти сервер по разделу 6 с `--install-port`, без `--port`. |
+| `PROVIDER_*`, `COMPILE_FAILED`, `VALIDATION_FAILED` | Покажи реальный код ошибки. Не меняй провайдера и не отправляй повтор вслепую. Для сборки проверь Docker и образ, для сдачи выбери архивный пакет. |
+| Обрыв при генерации | «Повторить проверку статуса» запрашивает статус, не создавая вторую платную заявку. После рестарта смотри архив. |
+| `SERIAL_ERROR`, `DEVICE_BUSY` | Сверь путь, доступ, `fuser -v "$PORT"`. Дождись завершения текущей операции. |
+| `DEVICE_NOT_S04` | Выйди из приложения, проверь EN, пустую строку, профиль без хранилища и S01. Не сбрасывай работающую демонстрацию. |
+| `DEVICE_FULL`, `DEVICE_CONFLICT` | Покажи уже установленный пакет через `/studio-apps` и `/run dice`. Не затирай слот и не сбрасывай ядро ради повтора. |
+| `DIGEST_MISMATCH`, `VERIFY_FAILED`, `RUN_REJECTED` | Не считать запуск подтверждённым. Сверь архив и экран. При сомнении — тест на ПК из раздела 3. |
+
+<a id="show"></a>
 
 ## Сдача 28.12.2026 · DICE за 2 минуты
 
@@ -11,41 +392,7 @@
 
 **Что проверено:** владелец подтвердил LCD, кнопки, смену граней, цвета и счётчика. Установку проверили через маршрут FastAPI с реальным USB, не через новую кнопку браузера. Работа DICE от аккумулятора без USB и сохранение после выключения не демонстрировались. Flash не записывали.
 
-### Резерв на ноутбуке · без сети и без обращения к плате
-
-Из корня проекта в Bash на ноутбуке с архивом Studio и кэшем инструментов:
-
-```bash
-APP="$HOME/.local/state/respectos/studio-apps/b6473fa9-bb29-4a9c-bdec-869414507b2b"
-sha256sum "$APP/app.hype"
-wc -c "$APP/app.wasm" "$APP/app.hype"
-UV_OFFLINE=1 make build/test-s02 && build/test-s02 dice "$APP/app.hype"
-```
-
-Ожидаемый SHA-256 файла: `8d4e6c57fd06f94a77bff32e159ddd2f61bf261c3ccf8a321bc5764aa2762018`. При несовпадении не устанавливать. Тест проверяет 100 бросков в Wasm3 на ПК, не на LCD. Архив **не входит в Git**.
-
-### Только если RAM-сеанс уже потерян
-
-Сверь исходный StickS3, свободный `/dev/ttyACM0` и режим ROM по [HARDWARE](HARDWARE.md). Нужен прежний `APP` и проверенный пакет. Не запускай при занятом порте. После успешной загрузки дождись пустой строки EN и приглашения `> `, не нажимай кнопки во время передачи.
-
-```bash
-UV_OFFLINE=1 make -s CARDKB2_POWER=1 STUDIO_S01=0 STORAGE_WRITE=0 STORAGE_OFFSET= ram-shell PORT=/dev/ttyACM0
-```
-
-Только при успехе предыдущего шага (без `Error`) восстанови пакет локально, без повторного обращения к модели:
-
-```bash
-uv run --offline --no-project --with wasmtime==30.0.0 --with pyserial==3.5 \
-  python -B -c 'from pathlib import Path; import hashlib, sys
-from server.device import install
-blob = Path(sys.argv[1]).read_bytes()
-if hashlib.sha256(blob).hexdigest() != "8d4e6c57fd06f94a77bff32e159ddd2f61bf261c3ccf8a321bc5764aa2762018":
-    sys.exit("Wrong DICE package")
-install("/dev/ttyACM0", blob)
-print("DICE: запуск подтверждён")' "$APP/app.hype"
-```
-
-Если нет ответа S04, проверь профиль, свободный порт и пустую строку EN. Не переходи к прошивке. При нехватке времени покажи резервный тест на ПК, прямо обозначив, где он выполнен.
+Резерв: [проверить архив и выполнить 100 бросков на ПК](#check) или [восстановить потерянный RAM-сеанс](#boot). Каталог `APP` задан в [разделе 1](#start).
 
 **На этом текущая сдача завершена.**
 
