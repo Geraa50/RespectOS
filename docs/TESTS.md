@@ -117,11 +117,128 @@ T04 и T05 частичные. Для приёмки нужны экранный
 
 Визуальная проверка `6185b9d`: на фото владельца видны история `help`, `add 6 7`, ответ `13`, команда и ответ `Привет, мир!`. Владелец отдельно подтвердил на самом LCD читаемость засвеченных на снимке областей: `RespectOS` слева, `USB | RAM` справа, `>` и курсор `_` внизу.
 
+<a id="s02-s03-pc"></a>
+
+## P0/S02–S03 · ПК · 28.12.2026
+
+- `make -s -j2 STUDIO_S01=0 STORAGE_OFFSET= STORAGE_WRITE=0 all test-s02 test-vm test-shell` — OK, включая проверку разных ID, отказ без замены и `counter` (443 байта WASM). `make -f tests/storage_vm.mk test-storage-vm` — регрессия старых пакетов на host с Wasm3 прошла.
+- `RESPECT_TEST_DOCKER=1 RESPECT_TEST_WASM3=1 make test-studio-apps` после сборки стенда `build/test-s02`: 24/24 (локальный Python 3.12 с установленными зависимостями через `APPS_PYTHON`, локальный Docker). Отдельно `make test-studio-wasm3`: FastAPI TestClient → Chat Completions **с подменённым HTTP-ответом** → полный C `lamp_switch` 558 байт → Docker/Zig → WASM 432 байта → Wasmtime → скачанный HYPE 686 байт → Wasm3, события `+ - r`, выход. Не запрос к модели.
+- Studio: 25 тестов, TypeScript и Vite прошли. Playwright не выполнен (нет Chromium), в общей серверной регрессии нет Uvicorn для `test_cli_probe_opt_in`; однократно наблюдался `CancelledError` в WebSocket-тесте, не повторился при общем прогоне. Повторить `make test-studio-apps-live` с зависимостями и Chromium (fixture, без ключей). Реальная генерация и плата не проверялись.
+
+<a id="dice-live"></a>
+
+### S03 · реальная генерация dice · ПК · 28.12.2026
+
+Владелец запустил генерацию через `ru.cheapvibecode.ru/v1/chat/completions`, модель по конфигурации `gpt-6.2-sol`. API: `queued → generating → compiling → validating → packaging → ready`, без ошибки. Хеши C и HYPE совпали с `record.json`. Скачанный через `/package` HYPE идентичен архиву (838 байт, SHA-256 `8d4e6c57fd06f94a77bff32e159ddd2f61bf261c3ccf8a321bc5764aa2762018`), вложенный WASM (598 байт) совпал с `app.wasm` и повторно прошёл Wasmtime.
+
+```sh
+make test-s02
+build/test-s02 dice "$HOME/.local/state/respectos/studio-apps/b6473fa9-bb29-4a9c-bdec-869414507b2b/app.hype"
+```
+
+Host Wasm3: DICE, 100 пробелов, все 6 граней и соответствующие цвета, счётчик каждого броска, `r` обнуляет счётчик без изменения грани, stop — OK. Начальное состояние генератора фиксировано: последовательность при перезапуске повторяется. Не проверка LCD или ввода на StickS3.
+
+<a id="s04-dice"></a>
+
+### S04 · StickS3 · 28.12.2026
+
+Исходный ESP32-S3-PICO-1 v0.2, USB 303a:1001, MAC сверён. `UV_OFFLINE=1 make -s CARDKB2_POWER=1 STUDIO_S01=0 STORAGE_WRITE=0 STORAGE_OFFSET= ram-shell PORT=/dev/ttyACM0` из ROM, SHA-256 `92c7a45cb39828d666db6fd63b40b872168393047024ebcdd1fb9dc7084f4351`. Поправлено ожидание `help` в tools/ram.py, повтор прошёл. При явном DTR/RTS=False наблюдалась потеря ответа. После повторной RAM-загрузки и со штатным открытием pyserial получен `S04 RAM 0.3` с пустым инвентарём, в том числе при повторном открытии порта.
+
+Изолированный TestClient FastAPI с реальным архивом, без генерации: GET `/studio/apps/device` → `dice` выше, POST `/studio/apps/{client_id}/install` с SHA-256 и `run:true` → 200 `running`. Реальный USB, сверка ID, 598 байт WASM и внутреннего дайджеста после установки, подтверждение после render_app. Порт закрыт. Flash не записывали.
+
+Владелец подтвердил на StickS3: DICE виден на LCD, A бросает кубик, меняются число, фон и счётчик, B сбрасывает счётчик. Отдельно осталось повторить без USB от аккумулятора. Удержание A или `q` — выход. После выхода `/run dice`, до сброса.
+
+ПК: 61 тест сервера с Docker и Wasm3, после изменения открытия порта повторены 7 тестов `server.test_device`. Studio: 28 модульных и 10 Playwright с имитацией API. Браузер с физическим USB ещё не проверен: для этого нужен обновлённый сервер с `--install-port` и новый dist. Действующий сервер генерации не останавливали.
+
+<a id="s01-pc"></a>
+
+## P0/S01 · ПК · 25.12.2026
+
+`main`, база `6f171ea` + рабочие изменения. Linux, uv offline с кешем, Node 22.22.0/npm 10.9.4 и Chromium из временного окружения. Команды из корня, после установки [зависимостей](../studio/README.md):
+
+```sh
+make -s test-rosp test-shell test-lcd rosp-host
+UV_OFFLINE=1 make -s STUDIO_S01=1 CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 all test-image test-t02
+UV_OFFLINE=1 make -s test-studio
+export STUDIO_PYTHON="$(uv run --offline --no-project --with fastapi --with uvicorn --with httpx --with websockets python -c 'import sys; print(sys.executable)')"
+npm --prefix studio run test:e2e
+npm --prefix studio run test:e2e:pty
+npm --prefix studio run test:e2e:rosp-host
+```
+
+Пройдены C-тесты, сборка ESP32-S3, `test-image` и `test-t02` **на ПК**. SHA-256 `build/respect.bin`: `06f135be83ea18e3425e27167bec3e4ef9f7a08c5d391f26d7b44ad9020cc689`. Прошли 12 серверных, 6 модульных UI и 4 браузерных теста; предупреждения FastAPI/Starlette об устаревших API. На PTY проверены восстановление WS без повторной заявки и дедуп. Сквозной Chromium ↔ FastAPI ↔ PTY ↔ `rosp-host` проверил двойное подтверждение, `add 6 7` → `13` без заявки, отсутствие отправки до Enter, ответы `S01 OK #1` и `S01 OK #2` на виртуальном LCD и отдельные `shown` в том же сеансе. Не проверены физические CardKB2, USB после загрузчика, LCD и восстановление связи с платой. `/dev/ttyACM*` не найден; это не тайм-аут USB. Загрузки, Flash и GPT не было. Следующий шаг — [аппаратная приёмка с разрешения владельца](STUDIO-S01.md#интерфейс-запуска-и-приёмка).
+
+## P0/S01 · StickS3 · 25.12.2026 · начало аппаратной проверки
+
+С разрешения владельца, USB + CardKB2, без второго питания. `UV_OFFLINE=1 make -s STUDIO_S01=1 CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 ram-t02 PORT=/dev/ttyACM0` — ROM загрузил в RAM образ с тем же SHA-256, что в S01 на ПК. Вход ядра `403b0018`, HEAP, `LCD: 240x135 sent`, T02 `0x11 → 0x21`. После освобождения порта `python -m server.studio --port /dev/ttyACM0` открыл порт, HTTP 200, WS `pairing`. Это предложение моста, не доказательство `ready` платы. Проверить код на LCD, двойное подтверждение и режим. Flash не записывали.
+
+Владелец увидел код на LCD: предложение дошло до платы. После Enter на CardKB2 и попытки ввода сообщил `Offline: server unavailable`. Повторный снимок WS: `pairing`, режим неизвестен, записей в текущем сеансе нет. Строка из локального обработчика неизвестного ввода, не диагностика сервера. Не установлено, как именно редактор получил строку. Проверить оба подтверждения в одном 60-секундном окне, дождаться `paired`, затем проверить `/ai test` одной строкой.
+
+Уточнение: владелец вводил `/ai test` одной строкой. После USB reset, повторной RAM-загрузки и перезапуска Studio владелец не увидел реакции на Enter; код сайта сменился. В мост и UI добавлены `snapshot.pairing` (ready, device_confirm, user_confirm, remaining_ms), повтор того же offer до confirm без продления срока. На ПК `UV_OFFLINE=1 make -s test-studio test-rosp` (14 серверных, 9 UI, C) и `npm --prefix studio run test:e2e:rosp-host` прошли. На плате без нового сброса, после перезапуска только моста, наблюдался переход `ready=false → true` за первые 4,2 с, оба подтверждения на момент замера отсутствовали. Двусторонний HELLO подтверждён, Enter ещё нет.
+
+S01 · CardKB2: при `ready=true`, без `device_confirm`, владелец подтвердил реакцию Fn. Мост остановлен, без сброса платы на `/dev/ttyACM0` отправлено пять отдельных `0x1e` с интервалом 450 мс. Все пять ответов ядра — `CardKB2: 0x5F error`. Это ошибка чтения, не доказанный NACK или дефект Enter. Мост снова запущен. Проверить режим I²C по T04 (`Fn + Sym + 1`, одна белая вспышка), затем повторить диагностику без второго владельца USB. Flash не трогали.
+
+После `Fn + Sym + 1` владелец подтвердил белую вспышку. В той же RAM-сессии, остановив мост, повторили пять `0x1e` через 450 мс: **5/5 `CardKB2: 0x5F ACK`**. Мост вновь запущен. Чтение успешно, но даже нулевой байт без нажатия даёт ACK. На ПК `make -s test-rosp test-shell` прошёл. В S01 `studio_key` передаёт клавишу CardKB2 сначала `rosp_card_key`, в `ROSP_WAIT_KEY` до редактора она не доходит. На плате осталось проверить `device_confirm` и ввод команды после `paired`.
+
+S01 · первая физическая команда: WS `paired`, `LOCAL`, список заявок пуст. Владелец получил `13` на `add 6 7`, затем не видит ввод следующей строки. Сеанс не перезапускали. `make -s test-rosp test-shell test-lcd` прошёл на ПК, включая новый тест `cardkb2_after_pairing` с повторной командой, стиранием и `/ai test` с имитацией исправной шины и после ошибки чтения. Физическая причина не установлена. Для проверки задачи терминала и принудительной перерисовки ввода отправить тест из браузера, сопоставить `shown`, ответ LCD и строку ввода.
+
+S01 · физический ответ из Studio подтверждён: в том же сеансе владелец не увидел набранные на CardKB2 `abc` ни до, ни после вывода `S01 OK #2` на LCD. Через `/studio/ws` проверен снимок `paired`, `LOCAL`, запись `id=2`, `source=browser`, `state=shown`. Значит, задача терминала обработала запрос и вызвала `screen_flush` с текущей строкой. Это не доказывает исправность опроса CardKB2. После сбоя `0x1e` не отправляли, мост не перезапускали. Следующий тест — повторный выбор I²C на CardKB2 без перезапуска StickS3, проверить видимость одной буквы до Enter. Направление CardKB2 → Studio и USB-resume ещё не приняты.
+
+После повторного `Fn + Sym + 1` без перезапуска платы и моста владелец видит буквы в строке ввода и отправку строки по Enter. WS по-прежнему `paired LOCAL`, только `browser #2 shown`. Причина пропажи ввода не установлена. Далее — `/ai test` с CardKB2, затем ещё одна локальная команда без переключения режима клавиатуры.
+
+S01 · оба направления на StickS3 подтверждены. Владелец подтвердил `/ai test` → текст в Studio и `S01 OK #1` на LCD, затем `add 10 20` → `30`. Повторная проверка `/studio/ws`: `paired LOCAL`, `browser #2 shown` и `cardkb2 #1 shown` с `backend=stub`, оба в текущем сеансе. SHA-256 RAM-образа не изменился. Один успешный повтор не исключает дальнейших сбоев CardKB2. Остаются проверка неизвестного ввода LOCAL, `/ai Привет` с физической раскладкой, сопоставление USB/WS и USB-resume без повторного показа.
+
+S01 · остановка при вводе на RU: по наблюдению владельца отображены четыре буквы, затем ни продолжение, ни Enter не сработали. Снимок WS `paired LOCAL`, только #2 и #1 `shown`, новой заявки нет. `make -s test-rosp test-shell test-lcd` на ПК прошёл: в `cardkb2_utf8_after_outage` после четырёх букв три ошибки имитации I²C сохраняют черновик, после восстановления оставшиеся буквы и Enter дают один запрос. `uv run --offline --no-project --with fastapi --with uvicorn --with httpx --with websockets python -B -m unittest server.test_studio` — 17 тестов, включая PTY для `--probe-cardkb2`. Реальный мост не менялся, причина сбоя не установлена. После согласования потери сопряжения остановить только текущий мост и запустить `python -m server.studio --port /dev/ttyACM0 --probe-cardkb2` в окружении Studio, без сброса платы и до смены режима клавиатуры. Сверить пять результатов до первого HELLO; ACK не доказывает получение клавиши.
+
+S01 · продолжение RU: владелец сообщил о восстановлении ввода через `Fn + Sym + 1` и отправке. Снимок `paired LOCAL`: `cardkb2 #3 shown` в том же сеансе, что #1 и #2. Точный текст и визуальное подтверждение #3 отдельно не сверены. Неизвестно, что происходило на I²C в момент остановки.
+
+Проверка обновлённой диагностики на ПК: `UV_OFFLINE=1 make -s test-studio test-rosp test-shell test-lcd` (22 серверных и 14 UI, C), `tsc --noEmit`, Vite build, Chromium `playwright test pty.spec.mjs` с отдельным `STUDIO_TEST_DIST` и PTY на `127.0.0.1:18765` прошли. Тест проверил один `0x1e`, ACK, отсутствие новой заявки, восстановление WS. Инструкция в `studio/README.md`.
+
+Физическая связь: до замены моста его WS перешёл в `pairing` без кода с тремя статусами, затем в новое предложение с пустым списком. USB-resume **не подтверждён**. После этого остановлен прежний процесс и запущен обновлённый FastAPI `create_app('/dev/ttyACM0', probe_cardkb2=True)`. Пять окон диагностики: `ACK=0 error=0 not_polled=0 unknown=5`, HTTP 200, WS `pairing`, `ready=false`. Это не NACK. Команд сброса или загрузки не выполняли. Уточнить состояние LCD, наличие RAM-ядра и физическое переподключение. Проверка кнопки на плате возможна только после `paired`.
+
+Повторная загрузка по просьбе владельца после тайм-аута resume: мост остановлен, USB reset в ROM, MAC исходной платы сверён, `UV_OFFLINE=1 make -s STUDIO_S01=1 CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 ram-t02 PORT=/dev/ttyACM0`. SHA-256 прежний `06f135be83ea18e3425e27167bec3e4ef9f7a08c5d391f26d7b44ad9020cc689`, HEAP, LCD sent, T02 `0x11 → 0x21`. `python -m server.studio --port /dev/ttyACM0 --probe-cardkb2`: `ACK=5 error=0 not_polled=0 unknown=0`, HTTP 200, WS `ready=true`. Новый сеанс, не USB-resume. Flash не записывали.
+
+S01 · сбой пойман на `06f135be…`: после начальных 5/5 ACK владелец сообщил об остановке клавиш и ошибке в Studio. В текущем `paired LOCAL` через `/studio/ws` выполнено пять `cardkb2.probe` с паузой 1,05 с после каждого ответа. Все пять — `cardkb2.result error` с тем же sid. После ПК-тестов ещё одна проба дала `error`. Ни мост, ни плату не перезапускали. Это отказ чтения, не установленный NACK, не доказательство неисправности клавиатуры или вытеснения.
+
+Новый кандидат **только на ПК**: `UV_OFFLINE=1 make -s test-studio test-rosp test-shell test-lcd`, `UV_OFFLINE=1 make -s STUDIO_S01=1 CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 all test-image test-t02`, `tsc --noEmit`, Vite в отдельный `STUDIO_TEST_DIST`, Chromium `playwright test pty.spec.mjs` на 18765 прошли (23 серверных, 16 UI, C и PTY с расширенной ошибкой и последующим ACK). SHA-256 `build/respect.bin` `1d53402dbadcaa7318aedf9ac5bb92d12cea360422bcb349fc1654e4736d06b7`. Нужны `npm --prefix studio run build`, новая RAM-загрузка и перезапуск моста с обновлённым кодом. Сравнить статусы до сбоя, во время него и после восстановления, не считать `preempted` доказательством причины.
+
+Диагностический `1d53402d…` загружен на исходный StickS3 с разрешения владельца. До сброса старая версия вернула `ack`. Прошли `npm --prefix studio run build`, `make -s test-rosp test-shell test-lcd`. После освобождения порта, USB reset в ROM и сверки MAC: `UV_OFFLINE=1 make -s STUDIO_S01=1 CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 ram-t02 PORT=/dev/ttyACM0` — хеш совпал, HEAP, LCD sent, T02 `0x11 → 0x21`. `python -m server.studio --port /dev/ttyACM0 --probe-cardkb2`: 5/5 ACK, HTTP 200, WS `ready=true`, ожидание подтверждений. Расширенную ошибку на плате ещё не наблюдали. Записи Flash не было.
+
+S01 · на `1d53402d…` владелец при зависании получил `release → sda`, `preempted=false`. Через один работающий мост подтверждено тремя пробами подряд и ещё одной после ПК-тестов при `paired LOCAL`. Во время первого неудачного чтения счётчик смен задач не изменился. При NACK мастера SDA низкая, затем SDA низкая до START. Это не отсутствие ACK адреса. Источник удержания линии не установлен.
+
+Кандидат S01 с восстановлением шины **только на ПК**: `ca6a9162e7987435e94a0d74d74f75e54b00c1e7ca0b3b73bcb88c1330237a29`. Прошли `make -s test-rosp test-shell test-lcd` (включая имитацию GPIO), `UV_OFFLINE=1 make -s STUDIO_S01=1 CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 all test-image test-t02`, `npm --prefix studio test` (18), tsc, Vite в отдельный STUDIO_TEST_DIST и Chromium PTY 18765. В первом параллельном прогоне `test_origin_and_initial_snapshot` получил CancelledError при закрытии WS. После явного ожидания закрытия в тесте повторно прошли 25 серверных тестов параллельно с Chromium. Для платы: обновить UI и мост, загрузить кандидат только в RAM, при повторении ошибки до ручного переключения проверить счётчики и повторить ввод. Рост verified вместе с возобновлением ввода без Fn — критерий восстановления. Без зарегистрированной попытки результат не установлен. Сверять также пропуски и дубли символов.
+
+Физический запуск `ca6a9162…` с согласия владельца. Перед сбросом на старом образе `release → sda`, `preempted=false`. Прошли `npm --prefix studio run build`, `make -s test-rosp test-shell test-lcd`. Освобождён порт, USB reset в ROM, MAC сверён, `UV_OFFLINE=1 make -s STUDIO_S01=1 CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 ram-t02 PORT=/dev/ttyACM0`, SHA-256 совпал. HEAP, LCD sent, T02 `0x11 → 0x21`. До HELLO через `Bridge.connect(defer_session=True)` пять `0x1e` через 450 мс: `unknown`, затем четыре `ACK clear 1 1` (одна попытка, не четыре). После освобождения порта `python -m server.studio --port /dev/ttyACM0`: HTTP 200, WS `ready=true`. Подтверждено успешное чтение после очистки, не доставка символов. Проверить ввод и повторное восстановление без сброса. Flash не записывали.
+
+## T04 · CardKB2 · 25.12.2026
+
+На ПК прошли `make -s all test-t02 test-shell test-lcd test-t01-host` и `make -s STORAGE_OFFSET=0x538000 STORAGE_WRITE=1 all test-t01-host`. `tests/cardkb2.c` подаёт коды в редактор без физической шины: фильтрация, `/info`, `/info +2`, EN/RU, удаление буквы, выход из меню, USB UTF-8 при ошибке чтения. Сборка не записывает Flash.
+
+25.12 на ПК также прошёл `make -s all build/cardkb2.bin test-shell test-lcd test-t02 test-image`.
+
+StickS3: только USB и Grove к CardKB2, без Hat и второго питания. Команда `sg dialout -c 'make -s ram-cardkb2 PORT=/dev/ttyACM0'` успешно загрузила образ из режима ROM в RAM: `HEAP`, `LCD: 240x135 sent`, T02. `Grove PWR_CFG verified` (`0x17 → 0x1f`) подтверждает значение регистра, а не напряжение. Затем цель завершилась ошибкой: 5 попыток без успешного чтения `0x5F`, ещё 3 USB-запроса байтом `0x1e` вернули ошибку. Это обобщённая ошибка чтения, не обязательно NACK. Записи во Flash не было.
+
+Владелец подтвердил, что после запуска из RAM печатал с CardKB2 на StickS3. При повторной USB-проверке на `/dev/ttyACM0` все 6 запросов `0x1e` остались без ответа. NACK не зафиксирован, причина отсутствия ответа неизвестна. Смена режима CardKB2 не подтверждена.
+
+**T04 возобновлён.** В обычной сборке с `CARDKB2_POWER=1` загрузчик после успешной инициализации дисплея и вывода заставки пытается установить `BOOST_EN` без диагностических сообщений. При `0` или без параметра бит не меняется (питание принудительно не выключается), опрос GPIO сохраняется. `ram-cardkb2` по-прежнему запускает отдельный диагностический образ.
+
+На ПК для новой версии прошли:
+
+- `make -s all build/cardkb2.bin test-shell test-t02 test-lcd test-t01-host`;
+- переключение `CARDKB2_POWER=0 → 1 → 0` с `test-t01-host`: после возврата к `0` RAM- и Flash-образы побайтно совпали с исходными образами для `0`;
+- `make -s CARDKB2_POWER=1 STORAGE_OFFSET=0x538000 STORAGE_WRITE=1 all test-t01-host`.
+
+**RAM-прогон `91a5815` на StickS3.** Команда `sg dialout -c 'make -s CARDKB2_POWER=1 STORAGE_OFFSET= STORAGE_WRITE=0 ram-t02 PORT=/dev/ttyACM0'` успешно загрузила образ в RAM без записи во Flash. SHA-256 `build/respect.bin`: `b8ddac786d0a3667446f67ff51d4fefd30d0e9c74aa09e48d38c0555474c62f3`. В логе: `HEAP`, `LCD: 240x135 sent`, T02 `0x11 → 0x21`. После повторного открытия USB четыре запроса `0x1e` и команда `/info` остались без ответа. Это не доказывает NACK.
+
+**Результат проверки без перезагрузки.** После повторной загрузки того же образа `91a5815` с `CARDKB2_POWER=1` в RAM и отключения USB без сброса владелец подтвердил работу StickS3 и CardKB2 от аккумулятора и вывод `info` на LCD по запросу с клавиатуры. Холодного старта и записи во Flash не было. Соблюдать [условия подключения и питания](HARDWARE.md#ввод-с-cardkb2): только USB и Grove к CardKB2, без Hat, второго источника и внешних 5 В на Grove/EXT_5V. Не записывать Flash и не менять eFuse, Secure Boot или Flash Encryption.
+
+Затем вручную набрать с CardKB2 `/info +2` и проверить EN/RU: набрать `echo ` в EN, нажать B, набрать `Ghbdtnz`, стереть `я`, нажать B, открыть меню A и удержанием A вернуться к строке. Enter должен вывести `Привет`. Отдельно проверить `Fn + 1` в меню и старт без клавиатуры с `/info` по USB. До этих проверок T04 остаётся открытым.
+
 ## T04 · Меню и EN/RU · 20.12.2026
 
 `make -j2 all test-shell test-lcd test-image test-t02` прошёл, включая проверки дребезга, удержания без повторов, русской раскладки и восстановления черновика после меню. На StickS3 rev 0.2 через `sg dialout -c 'make ram-shell PORT=/dev/ttyACM0'` загружен образ SHA-256 `9d837241caa7a563961440b3cc1c05179f49edbb8f978719229c22452ae62129`. Ввод `echo ` → Ctrl+G → `ignored` → Esc → Ctrl+K → `Ghbdtnz` → Backspace → Ctrl+K → `!` → Enter дал `Привет!`. Вызов меню и возврат проверены через USB. Физические нажатия A/B требуют отдельной проверки: с черновиком `echo Привет` коротко A, коротко B, удерживать A около секунды, проверить сохранность черновика и индикатор RU, затем коротко B для EN.
 
-Владелец проверил `c6d3c95` на StickS3 без CardKB2: при выходе из меню строка сохранилась, короткое нажатие A также вернуло терминал. Переключение через B и удержание A отдельно не подтверждены. До доставки клавиатуры используем USB.
+Владелец проверил `c6d3c95` на StickS3 без CardKB2: при выходе из меню строка сохранилась, короткое нажатие A также вернуло терминал. Переключение через B и удержание A отдельно не подтверждены.
 
 ## T05 · Цвет терминала · 20.12.2026
 
@@ -171,6 +288,14 @@ StickS3 rev 0.2, USB `ttyACM0`, `make ram-lcd`, вход `403b0018`, T02 `11` �
 ## T06 · Локальная генерация и обновление · 21.12.2026
 
 StickS3, образ `8a742186…`, `sg dialout -c 'make demo PORT=/dev/ttyACM0'`. FastAPI отклонил неверный пример (422). Реальная локальная Qwen сгенерировала `a + b`, затем `a * b` в фиксированной обвязке. Zig внутри Docker, Wasmtime, передача HYPE по USB. Первая ревизия `c9ebce79-5faf-4203-876d-a8a507a4025f`, SHA-256 `cbdb3449b48f94be19d64065e355c35bf196edb878c24f120a55db907d595ada`: `6 + 7` → 13, умножение отклонено. Дочерняя `88a3aacb-a852-4eee-98bb-4e89baa29f8e`, `2b3d8953a50fcb0151f49d9d004a66580813d6e86434dbedb41fddd89ed45585`: `8 * 9` → 72. После остановки API через USB `22 + 41` → 63, `-13 * 17` → -221, `6 + 7` → 13. Питание не прерывали, ПК подключён для ввода. Протокол ограничен калькулятором, до T09 нужен холодный старт.
+
+После ревью на ПК прошли:
+
+- `python3 tests/publication.py` — 4 теста.
+- `uv run --offline --no-project --with wasmtime==30.0.0 python -B -m unittest tests.builds` — 11 тестов.
+- `uv run --offline --no-project --with wasmtime==30.0.0 --with ziglang==0.13.0 --with fastapi --with llama-cpp-python==0.3.38 --index https://abetlen.github.io/llama-cpp-python/whl/cpu python -B -m tests.builds_live` — реальная локальная модель, Docker Zig и временный ROOT; прямой вызов `server.api`, затем `*` с parent и snake, verify/export/check. Временные данные удалены.
+
+Это не проверка HTTP или USB и не показ; T06 остаётся открыт. Следующая проверка — сценарий T06 во время показа с изменением запроса и сохранением артефактов.
 
 ## USB-чат и квадрат · 21.12.2026
 
@@ -288,7 +413,7 @@ CLI Nemotron Super VL не завершили две задачи в отвед�
 2. `make -s -f tests/storage_vm.mk test-storage-vm`, `make -s STORAGE_OFFSET=0x538000 all test-t01-host test-storage test-shell`, `python3 tools/t09_sectors.py`, `build/test-storage-vm open build/storage-vm-banks.bin` прошли. esptool 4.9.0 записал только `build/t09-calc.bin` по `0x538000` и `build/t09-snake.bin` по `0x53c000`, по 4096 байт. `verify_flash` всего окна 32768 байт совпал с `build/storage-vm-banks.bin` SHA-256 `6f88df0570cc1647ff4fdb32a3404ce2408525571823a911a3a5a657e0cadf24`.
 3. Из ROM повторный `ram-lcd` с `STORAGE_OFFSET=0x538000`: `SPI CRC32: 1666147526`, обе строки `Storage ...: restored`. По USB `/apps`: probe пуст, calc 0.1.1 161 байт `9b8f4608…`, snake 0.1.0 1438 байт `5e9c1de1…`. `/calc 6 + 7` → 13, `/calc 7 ^ 2` → 49. `tests.snake.play(port,12)` → (12,7), (15,7), (15,4), (12,7), выход. `/vmem`: Live 0, Blocks 0, Peak 75200, Free и Largest 98288. Пакеты по USB в этот сеанс не передавались. Установка в ядре во Flash не реализована.
 4. До записи загрузчика снят и проверен `StickS3-T09-banks-20261222-104459.bin`, SHA-256 и `verify_flash` OK. Сравнение всех 8 МиБ: отличались лишь банки. Затем `build/respect-flash.bin` (90768 байт, SHA-256 `5377cc54c5aef4e326532371e591e960d3d1c40d2e35fc43f9268fadc576d6b4`) записан с 0, диапазон стирания `[0,0x17000)`. Загрузчик и 32 КиБ банков повторно `verify OK (digest matched)`. **Ни один перечисленный снимок не содержит новый загрузчик вместе с банками**; при следующей записи сначала получить новый полный снимок.
-5. USB RTS reset: `boot:0x20 DOWNLOAD(USB/UART0)`. Попытка ROM `run()` прервалась ошибкой последовательного порта. После watchdog reset и переподключения получен повторяющийся `rst:0x7 (TG0WDT_SYS_RST),boot:0x2b (SPI_FAST_FLASH_BOOT)`, stage2 `0x40378120`, ядро `0x403b0018`, `HEAP`, снова сброс. `Saved PC:0x4037846c` в `build/boot.elf` соответствует `delay_us` драйвера LCD. Плата возвращена в ROM через `read_mac`. Позднейшие попытки подачи WDT не собраны и не прошиты. **T09 не принят.** Дальнейшие шаги и состояние дерева в [передаче смены](HANDOFF-2026-12-22.md).
+5. После watchdog reset повторялся `TG0WDT_SYS_RST` после `HEAP`. `Saved PC:0x4037846c` в `build/boot.elf` соответствует `delay_us` драйвера LCD. Плата возвращена в ROM через `read_mac`. В этом прогоне T09 не принят.
 
 ## T09 · Два процесса с настоящим Wasm3 и проверка платы · 22.12.2026
 
@@ -308,7 +433,7 @@ CLI Nemotron Super VL не завершили две задачи в отвед�
 
 На ПК `make -s STORAGE_OFFSET=0x7f8000 all test-t01-host` прошла после устранения ошибки `objcopy: 'FORCE': No such file`. 3 + 3 теста. `build/respect-flash.bin`: 90 480 байт, SHA-256 `7ce1fba03d0dc1cd66d1177d494abc6335378fcc0fb5778ff3a8fc25182d1b00`, boot `0x40378120`, kernel `0x403b0018`. Адрес `0x7f8000` — параметр пробной сборки, не подтверждение свободного места на плате.
 
-На том же ПК `make -s -f tests/storage_vm.mk test-storage-vm` собрала тест, но он прервался: `package install rejected: game-offer (1681 bytes)`. Есть предупреждения о неиспользуемых аргументах Wasm3 и отсутствии `.note.GNU-stack` в объекте профилей. Два сохранённых и повторно открытых приложения не подтверждены. Образ банков не использовать для прошивки. Подробности и следующий тест — [передача смены](HANDOFF-2026-12-22.md).
+На том же ПК `make -s -f tests/storage_vm.mk test-storage-vm` прервалась: `package install rejected: game-offer (1681 bytes)`. Образ банков этого прогона не использовать для прошивки.
 
 ## T09 · Host-проверка Wasm3 и восстановления из NOR · 23.12.2026
 
@@ -393,10 +518,6 @@ storage-vm: fresh-process rollback restore and slot isolation passed
 - readback/recovery rollback на физической Flash отдельно не принят;
 - полный оптимальный сценарий одним прогоном не подтверждён;
 - новая запись Flash не выполнялась.
-
-### Незакоммиченное состояние
-
-Коммит не выполнялся. Кроме `CONTEXT.md`, `docs/TESTS.md` и `docs/HANDOFF-2026-12-24.md` в рабочем дереве изменены Makefile, драйвер SPI1, `filesystem/banks.[ch]`, `kernel/main.c`, runtime, терминал, тесты и `docs/HYPE.md`; добавлены `kernel/package_storage.[ch]`, `tests/xtensa_storage.c` и OpenCode-конфиги. В индексе отдельно находится изменение `.gitignore`. Документационная правка не должна менять, очищать или коммитить эти файлы.
 
 ## Чек-лист
 
