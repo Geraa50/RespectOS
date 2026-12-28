@@ -1,0 +1,27 @@
+{
+  "name": "respectos-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "^22.13.0 || >=24.0.0" },
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.ts",
+    "test:e2e": "npm run build && playwright test browser.spec.mjs",
+    "test:e2e:pty": "npm run build && playwright test pty.spec.mjs",
+    "test:e2e:rosp-host": "npm run build && playwright test rosp-host.spec.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.0.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "~6.0.0",
+    "vite": "8.4.6",
+    "ws": "8.23.4"
+  }
+}
